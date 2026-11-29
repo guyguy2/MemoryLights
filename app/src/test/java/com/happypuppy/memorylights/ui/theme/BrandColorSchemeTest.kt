@@ -1,6 +1,7 @@
 package com.happypuppy.memorylights.ui.theme
 
 import androidx.compose.material3.ColorScheme
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontFamily
@@ -236,6 +237,8 @@ class BrandColorSchemeTest {
     @Test
     fun `typography defines custom fonts, valid line heights, tracking, and readable weights`() {
         val displayStyles = listOf(
+            "displayLarge" to Typography.displayLarge,
+            "displayMedium" to Typography.displayMedium,
             "displaySmall" to Typography.displaySmall,
             "headlineLarge" to Typography.headlineLarge,
             "headlineMedium" to Typography.headlineMedium,
@@ -261,6 +264,7 @@ class BrandColorSchemeTest {
             assertNotEquals("$name should not fall back to FontFamily.Default", FontFamily.Default, style.fontFamily)
         }
         (displayStyles + bodyStyles).forEach { (name, style) ->
+            assertEquals("$name must leave color unspecified", Color.Unspecified, style.color)
             assertTrue("$name must define explicit lineHeight in sp", style.lineHeight.isSp)
             assertTrue("$name must define explicit letterSpacing in sp", style.letterSpacing.isSp)
             assertTrue(
