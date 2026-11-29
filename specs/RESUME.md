@@ -57,7 +57,7 @@
   - **Pause & Speed Blitz Clock:** Moved `Pause` to leftmost in `TopAppBar.actions` (always rendered, enabled during `PlayerRepeating`, dimmed otherwise); fixed Speed Blitz elapsed clock to exclude paused time (`BlitzHud` + `SimonGameViewModel`); hid `Replay` on Speed Blitz `GameOver`.
   - **Game Over CTA & Difficulty Default:** Added prominent filled `"New Game"` CTA above `Replay`/`Share` (responsive compact landscape `FlowRow`, center disc kept tappable with `24.dp` icon + `Role.Button`); flipped `difficultyEnabled` default to `true` (speed-up starts at level 5).
   - **Cleanup (`#69`):** Gated `MainActivity.checkSoundResources()` on `BuildConfig.DEBUG` using `SimonSoundManager.getResourceId()` across available packs; removed dead `SDK_INT < O` branch in `SimonSoundManager.vibrate()` and dead no-arg `handleGameOver()`.
-- **Checks:** `123/123` JVM unit tests (`SoundPackTest` + existing suites), `7/7` instrumented tests on `Pixel_10` (`Wave18UiTest` + `ExampleInstrumentedTest`), `lintDebug` / `lintRelease` `0` errors. Play tracking lives in `../cicd/app-state.md` and `../cicd/release-log.md`.
+- **Checks:** `123/123` JVM unit tests (`SoundPackTest` + existing suites), `7/7` instrumented tests on `Pixel_10` (`Wave18UiTest` + `ExampleInstrumentedTest`), `lintDebug` / `lintRelease` `0` errors. Play tracking lives in `../../cicd/app-state.md` and `../../cicd/release-log.md`.
 
 ---
 
@@ -87,7 +87,7 @@ Memory Lights 1.0.0 (versionCode 1) was submitted to Google Play production on 2
 ### How to ship the next version
 
 `keystore.properties` (git-ignored, repo root) holds the signing config. Bump the code every upload:
-`./gradlew bundleRelease assembleRelease -PversionCode=2 -PversionName=1.0.1` then upload `app/build/outputs/bundle/release/app-release.aab` to Play Console > Production > Create new release. Keep `versionName` a clean semver (see `../cicd/AGENTS.md`). R8 is on: always smoke-test the signed release APK on Pixel_10 before uploading. Upload key SHA-256 (public): `72:48:18:1B:B3:5B:AC:F0:F6:12:FF:C3:85:4E:C6:9E:28:77:D0:C8:23:72:61:B7:A3:88:BE:62:FE:5F:B7:B8`.
+`./gradlew bundleRelease assembleRelease -PversionCode=2 -PversionName=1.0.1` then upload `app/build/outputs/bundle/release/app-release.aab` to Play Console > Production > Create new release. Keep `versionName` a clean semver (see `../../cicd/AGENTS.md`). R8 is on: always smoke-test the signed release APK on Pixel_10 before uploading. Upload key SHA-256 (public): `72:48:18:1B:B3:5B:AC:F0:F6:12:FF:C3:85:4E:C6:9E:28:77:D0:C8:23:72:61:B7:A3:88:BE:62:FE:5F:B7:B8`.
 
 ### Declarations made on the user's behalf (revisit if the app changes)
 
