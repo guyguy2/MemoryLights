@@ -253,4 +253,5 @@
     <string name="share_card_chooser_title">Share your score</string>
     <string name="share_app_classic">Memory Lights</string>
     <string name="share_app_plus">Memory Lights+</string>
+    <string name="settings_studio_brand" translatable="false">Happy Puppy Apps</string>
 </resources>
