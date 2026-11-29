@@ -15,7 +15,7 @@ Memory Lights: Sequence Game
 ## Short description (max 80 chars)
 
 ```
-Watch the lights, repeat the pattern. Speed Blitz, 7 sound packs, no ads.
+Watch lights, repeat patterns. Speed Blitz, 7 sound packs. Offline & ad-free.
 ```
 
 Alt phrasings if you want a different angle:
