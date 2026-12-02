@@ -58,7 +58,7 @@ def nes_triangle_4bit(phase: float) -> float:
     return (tri / 7.5) - 1.0
 
 
-def synth_green_coin(duration_s: float = 0.28) -> list[float]:
+def synth_green_coin(duration_s: float = 0.34) -> list[float]:
     n = int(duration_s * SAMPLE_RATE)
     two_pi = 2.0 * math.pi
     switch_idx = int(0.075 * SAMPLE_RATE)
@@ -68,12 +68,16 @@ def synth_green_coin(duration_s: float = 0.28) -> list[float]:
         f = 987.77 if i < switch_idx else 1318.51  # B5 -> E6
         phase += two_pi * f / SAMPLE_RATE
         decay = 1.0 if i < switch_idx else math.exp(-(i - switch_idx) / (0.14 * SAMPLE_RATE))
-        val = pulse_wave(phase, duty=0.25) * decay * envelope(i, n, 0.002, 0.025)
+        val = pulse_wave(phase, duty=0.25) * decay * envelope(i, n, 0.002, 0.055)
         samples.append(val)
+    # Subtle 8-bit echo tail
+    echo_delay = int(0.085 * SAMPLE_RATE)
+    for i in range(echo_delay, n):
+        samples[i] += 0.25 * samples[i - echo_delay]
     return samples
 
 
-def synth_red_jump(duration_s: float = 0.26) -> list[float]:
+def synth_red_jump(duration_s: float = 0.28) -> list[float]:
     n = int(duration_s * SAMPLE_RATE)
     two_pi = 2.0 * math.pi
     phase = 0.0
@@ -82,27 +86,30 @@ def synth_red_jump(duration_s: float = 0.26) -> list[float]:
         frac = i / max(1, n - 1)
         f = 220.0 + 440.0 * (frac ** 0.75)
         phase += two_pi * f / SAMPLE_RATE
-        val = pulse_wave(phase, duty=0.5) * envelope(i, n, 0.003, 0.03)
+        val = pulse_wave(phase, duty=0.5) * envelope(i, n, 0.003, 0.045)
         samples.append(val)
     return samples
 
 
-def synth_yellow_powerup(duration_s: float = 0.30) -> list[float]:
+def synth_yellow_powerup(duration_s: float = 0.34) -> list[float]:
     n = int(duration_s * SAMPLE_RATE)
     two_pi = 2.0 * math.pi
     notes = (523.25, 659.25, 783.99, 1046.50)  # C5 E5 G5 C6
-    step = max(1, n // len(notes))
+    step = max(1, int(0.068 * SAMPLE_RATE))
     phase = 0.0
     samples: list[float] = []
     for i in range(n):
         f = notes[min(len(notes) - 1, i // step)]
         phase += two_pi * f / SAMPLE_RATE
-        val = pulse_wave(phase, duty=0.125) * envelope(i, n, 0.002, 0.03)
+        val = pulse_wave(phase, duty=0.125) * envelope(i, n, 0.002, 0.065)
         samples.append(val)
+    echo_delay = int(0.070 * SAMPLE_RATE)
+    for i in range(echo_delay, n):
+        samples[i] += 0.22 * samples[i - echo_delay]
     return samples
 
 
-def synth_blue_triangle_boop(duration_s: float = 0.28) -> list[float]:
+def synth_blue_triangle_boop(duration_s: float = 0.30) -> list[float]:
     n = int(duration_s * SAMPLE_RATE)
     two_pi = 2.0 * math.pi
     half = n // 2
@@ -112,12 +119,12 @@ def synth_blue_triangle_boop(duration_s: float = 0.28) -> list[float]:
         f = 196.00 if i < half else 146.83  # G3 -> D3
         phase += two_pi * f / SAMPLE_RATE
         # Add subtle octave harmonic so 4-bit triangle reads clearly on small speakers
-        val = (0.8 * nes_triangle_4bit(phase) + 0.25 * math.sin(2.0 * phase)) * envelope(i, n, 0.004, 0.035)
+        val = (0.8 * nes_triangle_4bit(phase) + 0.25 * math.sin(2.0 * phase)) * envelope(i, n, 0.004, 0.045)
         samples.append(val)
     return samples
 
 
-def synth_purple_star_trill(duration_s: float = 0.30) -> list[float]:
+def synth_purple_star_trill(duration_s: float = 0.34) -> list[float]:
     n = int(duration_s * SAMPLE_RATE)
     two_pi = 2.0 * math.pi
     notes = (739.99, 880.00, 1174.66)  # F#5, A5, D6
@@ -127,8 +134,11 @@ def synth_purple_star_trill(duration_s: float = 0.30) -> list[float]:
     for i in range(n):
         f = notes[(i // trill_samples) % len(notes)]
         phase += two_pi * f / SAMPLE_RATE
-        val = pulse_wave(phase, duty=0.25) * envelope(i, n, 0.002, 0.03)
+        val = pulse_wave(phase, duty=0.25) * envelope(i, n, 0.002, 0.060)
         samples.append(val)
+    echo_delay = int(0.070 * SAMPLE_RATE)
+    for i in range(echo_delay, n):
+        samples[i] += 0.22 * samples[i - echo_delay]
     return samples
 
 
@@ -178,6 +188,13 @@ GENERATORS = {
 }
 
 
+def remove_dc(samples: list[float]) -> list[float]:
+    if not samples:
+        return samples
+    mean = sum(samples) / len(samples)
+    return [s - mean for s in samples]
+
+
 def normalize_peak(samples: list[float], peak_dbfs: float = PEAK_DBFS) -> list[float]:
     peak_target = 10.0 ** (peak_dbfs / 20.0)
     peak = max((abs(s) for s in samples), default=0.0)
@@ -188,7 +205,7 @@ def normalize_peak(samples: list[float], peak_dbfs: float = PEAK_DBFS) -> list[f
 
 
 def write_wav(path: str, samples: list[float]) -> None:
-    normalized = normalize_peak(samples)
+    normalized = normalize_peak(remove_dc(samples))
     pcm = bytearray()
     for s in normalized:
         clamped = max(-1.0, min(1.0, s))

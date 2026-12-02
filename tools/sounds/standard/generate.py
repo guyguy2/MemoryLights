@@ -3,9 +3,9 @@
 Standard (default) sound pack generator for Memory Lights.
 
 Warm classic 1978 Milton Bradley Simon square-wave tones synthesized using
-band-limited odd harmonics (Fourier series with gentle high-harmonic roll-off)
-so each beep sounds unmistakably like the classic electronic game without
-piercing aliasing on phone speakers.
+band-limited odd harmonics (Fourier series with dynamic brightness decay)
+so each beep opens with crisp punch and settles into a warm, polyphony-friendly
+sustain tail without piercing aliasing on phone speakers.
 
 Mapping (1978 Milton Bradley Simon hardware frequencies + octave extensions
 for 6-button Memory Lights+ mode):
@@ -13,13 +13,13 @@ for 6-button Memory Lights+ mode):
     YELLOW = 252.0 Hz (~B3)
     RED    = 310.0 Hz (~D#4)
     GREEN  = 415.0 Hz (~G#4)
-    PURPLE = 494.0 Hz (B4  — octave above Yellow)
-    ORANGE = 622.0 Hz (D#5 — octave above Red)
-    ERROR  = Low dissonant dual-frequency razz buzzer (110 Hz + 117.5 Hz
-             with 55 Hz sub-octave & warm harmonics; audible on phone speakers)
+    PURPLE = 494.0 Hz (B4  - octave above Yellow)
+    ORANGE = 622.0 Hz (D#5 - octave above Red)
+    ERROR  = Low dissonant dual-frequency razz buzzer (112->104 Hz + 119.5->111.5 Hz
+             with 56->52 Hz sub-octave & warm harmonics; audible on phone speakers)
 
-Output: 44100 Hz mono 16-bit PCM, peak-normalized to -1.0 dBFS.
-        300 ms per button tone, 550 ms for error buzzer.
+Output: 44100 Hz mono 16-bit PCM, DC-removed and peak-normalized to -1.0 dBFS.
+        340 ms per button tone (smooth tail for polyphonic overlap), 550 ms error buzzer.
         Zero external dependencies (Python standard library only).
 
 Usage:
@@ -33,7 +33,7 @@ import struct
 import wave
 
 SAMPLE_RATE = 44100
-BUTTON_DURATION_S = 0.30
+BUTTON_DURATION_S = 0.34
 ERROR_DURATION_S = 0.55
 PEAK_DBFS = -1.0
 
@@ -47,13 +47,13 @@ NOTES_HZ = {
     "orange": 622.0,
 }
 
-# Odd harmonics of a square wave (1/k) softened with a warm roll-off filter.
+# Odd harmonics of a square wave with fast upper-harmonic brightness decay.
 WARM_SQUARE_HARMONICS = (
-    (1, 1.00),
-    (3, 0.24),
-    (5, 0.10),
-    (7, 0.045),
-    (9, 0.020),
+    (1, 1.00, 0.8),
+    (3, 0.28, 3.2),
+    (5, 0.13, 6.0),
+    (7, 0.06, 9.5),
+    (9, 0.03, 14.0),
 )
 
 
@@ -70,29 +70,27 @@ def smooth_envelope(idx: int, total: int, attack_s: float, release_s: float) -> 
 
 
 def synthesize_button_tone(freq_hz: float, duration_s: float = BUTTON_DURATION_S) -> list[float]:
-    """Generate a warm classic Simon square-wave beep at freq_hz."""
+    """Generate a warm classic Simon square-wave beep with brightness decay and smooth tail."""
     n = int(duration_s * SAMPLE_RATE)
     two_pi = 2.0 * math.pi
     samples: list[float] = []
     for i in range(n):
         t = i / SAMPLE_RATE
-        # Slight natural decay over the sustain portion keeps short beeps punchy.
-        decay = 1.0 - 0.12 * (t / duration_s)
-        env = smooth_envelope(i, n, attack_s=0.005, release_s=0.035) * decay
-        val = 0.0
-        for harmonic, weight in WARM_SQUARE_HARMONICS:
-            val += weight * math.sin(two_pi * freq_hz * harmonic * t)
+        # Natural sustain decay + smooth 75 ms tail so overlapping notes blend cleanly
+        decay = 1.0 - 0.18 * (t / duration_s)
+        env = smooth_envelope(i, n, attack_s=0.004, release_s=0.075) * decay
+        # Subtle 2nd-harmonic analog warmth on initial attack
+        val = 0.08 * math.sin(two_pi * freq_hz * 2.0 * t) * math.exp(-t * 16.0)
+        for harmonic, weight, h_decay in WARM_SQUARE_HARMONICS:
+            val += weight * math.exp(-t * h_decay) * math.sin(two_pi * freq_hz * harmonic * t)
         samples.append(val * env)
     return samples
 
 
 def synthesize_error_tone(duration_s: float = ERROR_DURATION_S) -> list[float]:
-    """Generate a low dissonant classic Simon 'razz' buzzer audible on phone speakers."""
+    """Generate a low dissonant classic Simon 'razz' buzzer with gentle pitch sag."""
     n = int(duration_s * SAMPLE_RATE)
     two_pi = 2.0 * math.pi
-    f_sub = 55.0
-    f1 = 110.0
-    f2 = 117.5  # ~7.5 Hz beating creates the classic raspy buzzer rattle
     buzz_harmonics = (
         (1, 1.00),
         (2, 0.35),
@@ -101,18 +99,35 @@ def synthesize_error_tone(duration_s: float = ERROR_DURATION_S) -> list[float]:
         (5, 0.20),
         (7, 0.09),
     )
+    phase_sub = 0.0
+    phase_1 = 0.0
+    phase_2 = 0.0
     samples: list[float] = []
     for i in range(n):
         t = i / SAMPLE_RATE
-        env = smooth_envelope(i, n, attack_s=0.006, release_s=0.045)
-        val = 0.30 * math.sin(two_pi * f_sub * t)
+        frac = t / duration_s
+        f1 = 112.0 - 8.0 * frac
+        f2 = f1 + 7.5
+        f_sub = f1 * 0.5
+        phase_sub += two_pi * f_sub / SAMPLE_RATE
+        phase_1 += two_pi * f1 / SAMPLE_RATE
+        phase_2 += two_pi * f2 / SAMPLE_RATE
+
+        env = smooth_envelope(i, n, attack_s=0.005, release_s=0.065)
+        val = 0.30 * math.sin(phase_sub)
         for harmonic, weight in buzz_harmonics:
             val += weight * 0.5 * (
-                math.sin(two_pi * f1 * harmonic * t)
-                + math.sin(two_pi * f2 * harmonic * t)
+                math.sin(phase_1 * harmonic) + math.sin(phase_2 * harmonic)
             )
         samples.append(val * env)
     return samples
+
+
+def remove_dc(samples: list[float]) -> list[float]:
+    if not samples:
+        return samples
+    mean = sum(samples) / len(samples)
+    return [s - mean for s in samples]
 
 
 def normalize_peak(samples: list[float], peak_dbfs: float = PEAK_DBFS) -> list[float]:
@@ -125,7 +140,7 @@ def normalize_peak(samples: list[float], peak_dbfs: float = PEAK_DBFS) -> list[f
 
 
 def write_wav(path: str, samples: list[float]) -> None:
-    normalized = normalize_peak(samples)
+    normalized = normalize_peak(remove_dc(samples))
     pcm = bytearray()
     for s in normalized:
         clamped = max(-1.0, min(1.0, s))

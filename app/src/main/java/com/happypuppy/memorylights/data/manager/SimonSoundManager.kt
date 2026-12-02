@@ -29,6 +29,14 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class SimonSoundManager(private val context: Context) : ComponentCallbacks2 {
 
+    enum class GameSfx(val resourceName: String) {
+        PAD_CLICK("sfx_pad_click"),
+        LEVEL_UP("sfx_level_up"),
+        SPEED_UP("sfx_speed_up"),
+        HIGH_SCORE("sfx_high_score"),
+        BLITZ_VICTORY("sfx_blitz_victory")
+    }
+
     companion object {
         private const val TAG = "SimonSoundManager"
 
@@ -99,6 +107,13 @@ class SimonSoundManager(private val context: Context) : ComponentCallbacks2 {
             "nature_orange_tone" -> R.raw.nature_orange_tone
             "nature_error_tone" -> R.raw.nature_error_tone
 
+            // Universal event and tactile SFX
+            "sfx_pad_click" -> R.raw.sfx_pad_click
+            "sfx_level_up" -> R.raw.sfx_level_up
+            "sfx_speed_up" -> R.raw.sfx_speed_up
+            "sfx_high_score" -> R.raw.sfx_high_score
+            "sfx_blitz_victory" -> R.raw.sfx_blitz_victory
+
             // For all other resources, return 0 (not found)
             else -> 0
         }
@@ -164,9 +179,10 @@ class SimonSoundManager(private val context: Context) : ComponentCallbacks2 {
         vibratorManager.defaultVibrator
     }
 
-    // Maps to store sound IDs for different sound packs
+    // Maps to store sound IDs for different sound packs and persistent event SFX
     private val soundPackMap = mutableMapOf<SoundPack, Map<SimonButton, Int>>()
     private val errorSoundMap = mutableMapOf<SoundPack, Int>()
+    private val eventSfxMap = mutableMapOf<GameSfx, Int>()
 
     // Track which sound packs are currently loaded
     private val loadedSoundPacks = mutableSetOf<SoundPack>()
@@ -177,8 +193,9 @@ class SimonSoundManager(private val context: Context) : ComponentCallbacks2 {
     // Track load status
     private val loadStatusMap = ConcurrentHashMap<Int, Boolean>()
 
-    // Track currently playing sound streams to be able to stop them
-    private var activeStreamId: Int = 0
+    // Track currently playing streams for polyphonic overlap and clean shutdown
+    private val activeButtonStreams = ConcurrentHashMap<SimonButton, Int>()
+    private val activeEventStreams = java.util.Collections.synchronizedSet(mutableSetOf<Int>())
 
     // Callback for sound loading completion
     private var onSoundsLoadedCallback: ((Boolean, String?) -> Unit)? = null
@@ -282,23 +299,41 @@ class SimonSoundManager(private val context: Context) : ComponentCallbacks2 {
     }
 
     /**
-     * Load only the current sound pack at startup (lazy loading)
+     * Load only the current sound pack and universal event SFX at startup (lazy loading)
      */
     private fun loadCurrentSoundPackOnly() {
         try {
-            Log.d(TAG, "Lazy loading: Loading only current sound pack: ${currentSoundPack.name}")
+            Log.d(TAG, "Lazy loading: Loading current sound pack (${currentSoundPack.name}) and event SFX")
 
-            // Calculate total sounds to load for just one pack: buttons + error
-            totalSoundsToLoad = SimonButton.entries.size + 1
+            // Calculate total sounds to load for initial pack + universal event SFX
+            totalSoundsToLoad = SimonButton.entries.size + 1 + GameSfx.entries.size
             soundsLoadedCount = 0
             loadError = null
             Log.d(TAG, "Total sounds to load: $totalSoundsToLoad")
 
-            // Load only the current sound pack
+            // Load event SFX once and the current sound pack
+            loadEventSfx()
             loadSoundPack(currentSoundPack)
         } catch (e: Exception) {
             Log.e(TAG, "Error loading sounds", e)
             loadError = e.message
+        }
+    }
+
+    /**
+     * Load universal game-feel SFX once for the SoundPool lifetime
+     */
+    private fun loadEventSfx() {
+        GameSfx.entries.forEach { sfx ->
+            val resourceId = getResourceId(sfx.resourceName)
+            if (resourceId != 0) {
+                val soundId = soundPool.load(context, resourceId, 1)
+                eventSfxMap[sfx] = soundId
+                Log.d(TAG, "Loaded event SFX ${sfx.resourceName}: ID=$soundId")
+            } else {
+                Log.e(TAG, "Event SFX resource not found: ${sfx.resourceName}")
+                soundsLoadedCount++
+            }
         }
     }
 
@@ -571,27 +606,119 @@ class SimonSoundManager(private val context: Context) : ComponentCallbacks2 {
         return vibrator.hasVibrator()
     }
 
-    /**
-     * Trigger a short vibration for button press
-     */
-    private fun vibrate() {
-        if (!vibrateEnabled || isPaused) {
-            Log.d(TAG, "Vibration disabled or app paused, skipping")
-            return
-        }
+    private fun canVibrate(): Boolean = vibrateEnabled && !isPaused && hasVibrator()
 
-        if (!hasVibrator()) {
-            Log.d(TAG, "Device does not have vibration capability")
+    /**
+     * Trigger a crisp tactile click haptic on button press
+     */
+    private fun vibrateButtonPress() {
+        if (!canVibrate()) {
+            Log.d(TAG, "Vibration disabled, paused, or unavailable - skipping press haptic")
             return
         }
 
         try {
-            Log.d(TAG, "Triggering vibration")
-            val effect = VibrationEffect.createOneShot(100, VibrationEffect.DEFAULT_AMPLITUDE)
-            vibrator.vibrate(effect)
-            Log.d(TAG, "Vibrated using modern API")
+            if (vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK)) {
+                val effect = VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.85f)
+                    .compose()
+                vibrator.vibrate(effect)
+            } else {
+                vibrator.vibrate(
+                    VibrationEffect.createOneShot(25L, VibrationEffect.DEFAULT_AMPLITUDE)
+                )
+            }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to vibrate", e)
+            Log.e(TAG, "Failed to vibrate on button press", e)
+        }
+    }
+
+    /**
+     * Trigger a subtle release tick haptic when lifting off a pad
+     */
+    private fun vibrateButtonRelease() {
+        if (!canVibrate()) return
+
+        try {
+            when {
+                vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_LOW_TICK) -> {
+                    val effect = VibrationEffect.startComposition()
+                        .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.35f)
+                        .compose()
+                    vibrator.vibrate(effect)
+                }
+                vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_TICK) -> {
+                    val effect = VibrationEffect.startComposition()
+                        .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.30f)
+                        .compose()
+                    vibrator.vibrate(effect)
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to vibrate on button release", e)
+        }
+    }
+
+    /**
+     * Trigger a crisp ascending double-tick haptic for level-up / speed-up milestones
+     */
+    private fun vibrateLevelUp() {
+        if (!canVibrate()) return
+
+        try {
+            if (vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_TICK)) {
+                val effect = VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.55f)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.85f, 55)
+                    .compose()
+                vibrator.vibrate(effect)
+            } else {
+                val timings = longArrayOf(0, 22, 45, 32)
+                vibrator.vibrate(VibrationEffect.createWaveform(timings, -1))
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to vibrate for level up", e)
+        }
+    }
+
+    /**
+     * Trigger a celebratory rise-and-click haptic for high score or Blitz victory
+     */
+    private fun vibrateCelebration() {
+        if (!canVibrate()) return
+
+        try {
+            if (vibrator.areAllPrimitivesSupported(
+                    VibrationEffect.Composition.PRIMITIVE_QUICK_RISE,
+                    VibrationEffect.Composition.PRIMITIVE_CLICK
+                )
+            ) {
+                val effect = VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, 0.75f)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 1.0f, 40)
+                    .compose()
+                vibrator.vibrate(effect)
+            } else {
+                val timings = longArrayOf(0, 28, 45, 35, 45, 55)
+                vibrator.vibrate(VibrationEffect.createWaveform(timings, -1))
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to vibrate for celebration", e)
+        }
+    }
+
+    /**
+     * Trigger a distinct double-buzz waveform when the player misses or times out
+     */
+    private fun vibrateError() {
+        if (!canVibrate()) return
+
+        try {
+            val timings = longArrayOf(0, 70, 60, 110)
+            val amplitudes = intArrayOf(0, VibrationEffect.DEFAULT_AMPLITUDE, 0, VibrationEffect.DEFAULT_AMPLITUDE)
+            vibrator.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1))
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to vibrate for error", e)
         }
     }
 
@@ -614,26 +741,23 @@ class SimonSoundManager(private val context: Context) : ComponentCallbacks2 {
     
     /**
      * Play the sound associated with a specific Simon button using the current sound pack.
-     * Implements graceful degradation - if sound fails, haptic feedback is still provided.
+     * Supports polyphonic overlap across distinct pads (only stopping a prior stream on
+     * the same button) and layers a soft tactile switch click on player taps.
      *
      * @param button The button to play sound for
-     * @param isPlayerPressed Whether this sound is from a player pressing a button (for vibration)
+     * @param isPlayerPressed Whether this sound is from a player pressing a button (for haptics + click)
      */
     fun playSound(button: SimonButton, isPlayerPressed: Boolean = false) {
-        Log.d(TAG, "🔊 Request to play sound for button: $button with sound pack: ${currentSoundPack.name}, player pressed: $isPlayerPressed")
+        Log.d(TAG, "Request to play sound for button: $button with sound pack: ${currentSoundPack.name}, player pressed: $isPlayerPressed")
 
         // Handle vibration first, independently from sound state (graceful degradation).
-        // playSound is only invoked from @MainThread callers (ViewModel.onButtonClick
-        // and viewModelScope launches default to Dispatchers.Main.immediate), and
-        // VibrationManager itself is thread-safe — no Handler indirection needed.
         if (isPlayerPressed) {
-            Log.d(TAG, "📳 Player pressed button, triggering vibration")
-            vibrate()
+            vibrateButtonPress()
         }
 
         // Don't play sound if paused or muted, but vibration was already handled above
         if (isPaused || isMuted) {
-            Log.d(TAG, "Sounds are ${if (isPaused) "paused" else "muted"}, not playing sound (vibration was handled separately)")
+            Log.d(TAG, "Sounds are ${if (isPaused) "paused" else "muted"}, not playing sound")
             return
         }
 
@@ -643,14 +767,13 @@ class SimonSoundManager(private val context: Context) : ComponentCallbacks2 {
             ensureSoundPackLoaded(currentSoundPack)
         }
 
-        // Stop any currently playing sound
-        stopAllSounds()
+        // Stop only an active stream for this same button so other pads' tails overlap smoothly
+        activeButtonStreams.remove(button)?.let { soundPool.stop(it) }
 
         val soundMap = soundPackMap[currentSoundPack]
         if (soundMap == null) {
-            Log.e(TAG, "❌ Sound map not found for sound pack: ${currentSoundPack.name}")
+            Log.e(TAG, "Sound map not found for sound pack: ${currentSoundPack.name}")
             Log.e(TAG, "Available sound packs: ${soundPackMap.keys.joinToString { it.name }}")
-            // Graceful degradation: vibration was already handled above
             return
         }
 
@@ -658,53 +781,120 @@ class SimonSoundManager(private val context: Context) : ComponentCallbacks2 {
         if (soundId == null) {
             Log.w(TAG, "Sound not available for $button in ${currentSoundPack.name}, using haptic feedback only")
 
-            // FALLBACK: Try to use a working sound as substitute
             val fallbackSoundId = soundMap[SimonButton.GREEN]
             if (fallbackSoundId != null) {
                 Log.i(TAG, "Using GREEN button sound as fallback for ${button.name}")
-                playSoundWithVolume(fallbackSoundId)
+                val playId = playSoundWithVolume(fallbackSoundId)
+                if (playId != 0) activeButtonStreams[button] = playId
+                if (isPlayerPressed) playEventSfx(GameSfx.PAD_CLICK, volumeMultiplier = 0.28f)
                 return
             }
-            // Graceful degradation: vibration was already handled above
             return
         }
 
         val loadStatus = loadStatusMap[soundId] ?: false
-        Log.d(TAG, "🎵 Playing ${currentSoundPack.name} sound for button $button (ID=$soundId, Loaded=$loadStatus)")
+        Log.d(TAG, "Playing ${currentSoundPack.name} sound for button $button (ID=$soundId, Loaded=$loadStatus)")
 
         if (!loadStatus) {
             Log.w(TAG, "Sound hasn't finished loading: $soundId, using haptic feedback only")
-            // Graceful degradation: vibration was already handled above
             return
         }
 
-        playSoundWithVolume(soundId)
+        val playId = playSoundWithVolume(soundId)
+        if (playId != 0) {
+            activeButtonStreams[button] = playId
+        }
+        if (isPlayerPressed) {
+            playEventSfx(GameSfx.PAD_CLICK, volumeMultiplier = 0.28f)
+        }
     }
 
     /**
-     * Play a sound with the current master volume setting
+     * Play a subtle haptic tick when the player releases an active pad
      */
-    private fun playSoundWithVolume(soundId: Int, volumeMultiplier: Float = 1.0f) {
+    fun playButtonReleaseHaptic() {
+        vibrateButtonRelease()
+    }
+
+    /**
+     * Play the level-up chime and milestone haptic
+     */
+    fun playLevelUpSound() {
+        vibrateLevelUp()
+        if (isPaused || isMuted) return
+        playEventSfx(GameSfx.LEVEL_UP, volumeMultiplier = 0.85f)
+    }
+
+    /**
+     * Play the speed-up pulse SFX and milestone haptic
+     */
+    fun playSpeedUpSound() {
+        vibrateLevelUp()
+        if (isPaused || isMuted) return
+        playEventSfx(GameSfx.SPEED_UP, volumeMultiplier = 0.90f)
+    }
+
+    /**
+     * Play the high-score celebration fanfare and haptic
+     */
+    fun playHighScoreSound() {
+        vibrateCelebration()
+        if (isPaused || isMuted) return
+        playEventSfx(GameSfx.HIGH_SCORE, volumeMultiplier = 0.95f)
+    }
+
+    /**
+     * Play the Speed Blitz victory fanfare and haptic
+     */
+    fun playBlitzVictorySound() {
+        vibrateCelebration()
+        if (isPaused || isMuted) return
+        playEventSfx(GameSfx.BLITZ_VICTORY, volumeMultiplier = 0.95f)
+    }
+
+    private fun playEventSfx(sfx: GameSfx, volumeMultiplier: Float = 1.0f) {
+        val soundId = eventSfxMap[sfx] ?: return
+        if (loadStatusMap[soundId] != true) return
+        val playId = playSoundWithVolume(soundId, volumeMultiplier)
+        if (playId != 0) {
+            synchronized(activeEventStreams) {
+                if (activeEventStreams.size >= 16) {
+                    activeEventStreams.clear()
+                }
+                activeEventStreams.add(playId)
+            }
+        }
+    }
+
+    /**
+     * Play a sound with the current master volume setting and return its SoundPool stream ID
+     */
+    private fun playSoundWithVolume(soundId: Int, volumeMultiplier: Float = 1.0f): Int {
         val volume = masterVolume * volumeMultiplier
         val clampedVolume = volume.coerceIn(GameConstants.MIN_VOLUME, GameConstants.MAX_VOLUME)
 
         val playId = soundPool.play(soundId, clampedVolume, clampedVolume, 1, 0, 1.0f)
         if (playId == 0) {
-            Log.e(TAG, "❌ Failed to play sound (playId=0)")
+            Log.e(TAG, "Failed to play sound (playId=0)")
         } else {
-            Log.d(TAG, "✓ Playing sound (playId=$playId, volume=$clampedVolume)")
-            activeStreamId = playId
+            Log.d(TAG, "Playing sound (playId=$playId, volume=$clampedVolume)")
         }
+        return playId
     }
 
     /**
      * Stop all currently playing sounds
      */
     fun stopAllSounds() {
-        if (activeStreamId != 0) {
-            Log.d(TAG, "Stopping active sound stream: $activeStreamId")
-            soundPool.stop(activeStreamId)
-            activeStreamId = 0
+        activeButtonStreams.values.forEach { streamId ->
+            soundPool.stop(streamId)
+        }
+        activeButtonStreams.clear()
+        synchronized(activeEventStreams) {
+            activeEventStreams.forEach { streamId ->
+                soundPool.stop(streamId)
+            }
+            activeEventStreams.clear()
         }
     }
 
@@ -716,21 +906,11 @@ class SimonSoundManager(private val context: Context) : ComponentCallbacks2 {
         Log.d(TAG, "Request to play error sound with sound pack: ${currentSoundPack.name}")
 
         // Handle error vibration first, independently from sound state (graceful degradation)
-        if (vibrateEnabled && !isPaused) {
-            try {
-                Log.d(TAG, "📳 Triggering error vibration")
-                // Create a pattern for error: vibrate-pause-vibrate
-                val timings = longArrayOf(0, GameConstants.VIBRATION_DURATION_MS, 100, GameConstants.VIBRATION_DURATION_MS)
-                val amplitudes = intArrayOf(0, VibrationEffect.DEFAULT_AMPLITUDE, 0, VibrationEffect.DEFAULT_AMPLITUDE)
-                vibrator.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1))
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to vibrate for error", e)
-            }
-        }
+        vibrateError()
 
         // Don't play sound if paused or muted, but vibration was already handled above
         if (isPaused || isMuted) {
-            Log.d(TAG, "Sounds are ${if (isPaused) "paused" else "muted"}, not playing error sound (vibration was handled separately)")
+            Log.d(TAG, "Sounds are ${if (isPaused) "paused" else "muted"}, not playing error sound")
             return
         }
 
@@ -746,7 +926,6 @@ class SimonSoundManager(private val context: Context) : ComponentCallbacks2 {
         val errorSoundId = errorSoundMap[currentSoundPack]
         if (errorSoundId == null) {
             Log.w(TAG, "Error sound not available for ${currentSoundPack.name}, using haptic feedback only")
-            // Graceful degradation: vibration was already handled above
             return
         }
 
@@ -755,14 +934,15 @@ class SimonSoundManager(private val context: Context) : ComponentCallbacks2 {
 
         if (!loadStatus) {
             Log.w(TAG, "Error sound hasn't finished loading, using haptic feedback only")
-            // Graceful degradation: vibration was already handled above
             return
         }
 
-        // SoundPool clamps stream volume to 1.0; play at MAX_VOLUME instead of
-        // a misleading >1.0 "boost". If we ever need the error sound louder
-        // than other tones, lower the master gain on regular plays.
-        playSoundWithVolume(errorSoundId, GameConstants.MAX_VOLUME)
+        val playId = playSoundWithVolume(errorSoundId, GameConstants.MAX_VOLUME)
+        if (playId != 0) {
+            synchronized(activeEventStreams) {
+                activeEventStreams.add(playId)
+            }
+        }
     }
 
     /**

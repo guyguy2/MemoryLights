@@ -1319,4 +1319,130 @@ class SimonGameViewModelTest {
             assertEquals(true, vm.uiState.value.settingsLoaded)
             assertEquals(ThemeMode.DARK, vm.uiState.value.themeMode)
         }
+
+    @Test
+    fun `completing round plays level up sound and showSettings cancels pending chime`() =
+        runTest(testDispatcher.scheduler) {
+            val vm = createViewModel()
+            advanceToPlayerTurn()
+
+            vm.tap(vm.uiState.value.sequence[0])
+            advanceTimeBy(4_000)
+            runCurrent()
+
+            assertEquals(2, vm.uiState.value.level)
+            verify(exactly = 1) { soundManager.playLevelUpSound() }
+
+            // Complete level 2, then leave to Settings before the 220ms chime delay fires
+            vm.uiState.value.sequence.forEach { vm.tap(it) }
+            advanceTimeBy(100)
+            vm.showSettings()
+            advanceTimeBy(1_000)
+            runCurrent()
+
+            verify(exactly = 1) { soundManager.playLevelUpSound() }
+        }
+
+    @Test
+    fun `crossing level 5 with difficulty enabled plays speed up sound instead of level up`() =
+        runTest(testDispatcher.scheduler) {
+            val vm = createViewModel(AppSettings(difficultyEnabled = true))
+            advanceToPlayerTurn()
+
+            // Clear levels 1..3 (level 2, 3, 4 -> 3 playLevelUpSound calls)
+            repeat(3) {
+                vm.uiState.value.sequence.forEach { vm.tap(it) }
+                advanceTimeBy(10_000)
+                runCurrent()
+            }
+            verify(exactly = 3) { soundManager.playLevelUpSound() }
+            verify(exactly = 0) { soundManager.playSpeedUpSound() }
+
+            // Clear level 4 -> crosses into level 5 speed tier
+            vm.uiState.value.sequence.forEach { vm.tap(it) }
+            advanceTimeBy(10_000)
+            runCurrent()
+
+            assertEquals(5, vm.uiState.value.level)
+            verify(exactly = 3) { soundManager.playLevelUpSound() }
+            verify(exactly = 1) { soundManager.playSpeedUpSound() }
+        }
+
+    @Test
+    fun `animated new high score plays high score sound while loss below high score or settings skip does not`() =
+        runTest(testDispatcher.scheduler) {
+            // 1. Animated new high score
+            val vm1 = createViewModel(AppSettings(highScore4Button = 0))
+            advanceToPlayerTurn()
+            val available = SimonButton.getAvailableButtons(memoryLightsPlusEnabled = false)
+            val wrong1 = available.first { it != vm1.uiState.value.sequence[0] }
+            vm1.tap(wrong1)
+            advanceTimeBy(3_000)
+            runCurrent()
+            verify(exactly = 1) { soundManager.playHighScoreSound() }
+
+            // 2. Loss below existing high score
+            val vm2 = createViewModel(AppSettings(highScore4Button = 5))
+            advanceToPlayerTurn()
+            val wrong2 = available.first { it != vm2.uiState.value.sequence[0] }
+            vm2.tap(wrong2)
+            advanceTimeBy(3_000)
+            runCurrent()
+            verify(exactly = 1) { soundManager.playHighScoreSound() }
+
+            // 3. Leaving to Settings before game-over animation completes skips celebration sound
+            val vm3 = createViewModel(AppSettings(highScore4Button = 0))
+            advanceToPlayerTurn()
+            val wrong3 = available.first { it != vm3.uiState.value.sequence[0] }
+            vm3.tap(wrong3)
+            advanceTimeBy(50)
+            vm3.showSettings()
+            advanceTimeBy(3_000)
+            runCurrent()
+            assertEquals(GameState.GameOver, vm3.uiState.value.gameState)
+            verify(exactly = 1) { soundManager.playHighScoreSound() }
+        }
+
+    @Test
+    fun `winning speed blitz plays blitz victory sound`() =
+        runTest(testDispatcher.scheduler) {
+            val vm = createViewModel(AppSettings(gameMode = GameMode.SPEED_BLITZ, difficultyEnabled = false))
+            advanceToPlayerTurn()
+
+            for (lvl in 1 until GameConstants.BLITZ_TARGET_LEVEL) {
+                vm.uiState.value.sequence.forEach { vm.tap(it) }
+                val nextSeqWaitMs = GameConstants.LEVEL_ADVANCE_DELAY_MS +
+                    GameConstants.SEQUENCE_START_DELAY_MS +
+                    (lvl + 1) * (GameConstants.BASE_LIT_DURATION_MS + GameConstants.BASE_PAUSE_DURATION_MS) +
+                    100L
+                advanceTimeBy(nextSeqWaitMs)
+                runCurrent()
+            }
+            assertEquals(GameConstants.BLITZ_TARGET_LEVEL, vm.uiState.value.level)
+
+            vm.uiState.value.sequence.forEach { vm.tap(it) }
+            runCurrent()
+
+            assertEquals(GameState.GameOver, vm.uiState.value.gameState)
+            assertTrue(vm.uiState.value.blitzWon)
+            verify(exactly = 1) { soundManager.playBlitzVictorySound() }
+        }
+
+    @Test
+    fun `releasing active button press triggers release haptic`() =
+        runTest(testDispatcher.scheduler) {
+            val vm = createViewModel()
+            advanceToPlayerTurn()
+
+            val target = vm.uiState.value.sequence[0]
+            vm.onButtonClick(target, isPress = true)
+            verify(exactly = 0) { soundManager.playButtonReleaseHaptic() }
+
+            vm.onButtonClick(target, isPress = false)
+            verify(exactly = 1) { soundManager.playButtonReleaseHaptic() }
+
+            // Releasing a button that isn't active should be a no-op
+            vm.onButtonClick(target, isPress = false)
+            verify(exactly = 1) { soundManager.playButtonReleaseHaptic() }
+        }
 }

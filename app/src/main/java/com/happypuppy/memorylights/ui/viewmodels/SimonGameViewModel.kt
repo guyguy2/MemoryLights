@@ -1076,7 +1076,9 @@ class SimonGameViewModel(
             }
         } else {
             // Handle button release event
-            activePresses.remove(button)
+            if (activePresses.remove(button)) {
+                soundManager.playButtonReleaseHaptic()
+            }
         }
     }
 
@@ -1155,6 +1157,10 @@ class SimonGameViewModel(
             bestBlitzTime4ButtonMs = if (isNewBest && !it.memoryLightsPlusEnabled) newBest else it.bestBlitzTime4ButtonMs,
             bestBlitzTime6ButtonMs = if (isNewBest && it.memoryLightsPlusEnabled) newBest else it.bestBlitzTime6ButtonMs
         )}
+
+        if (isAppInForeground) {
+            soundManager.playBlitzVictorySound()
+        }
 
         if (isNewBest) {
             if (state.memoryLightsPlusEnabled) {
@@ -1311,9 +1317,18 @@ class SimonGameViewModel(
         // Cancel any existing sequence job
         activeSequenceJob?.cancel()
 
-        // Brief delay before showing new sequence
+        // Brief delay before showing new sequence, playing milestone chime early in the gap
         activeSequenceJob = viewModelScope.launch {
-            delay(GameConstants.LEVEL_ADVANCE_DELAY_MS)
+            val chimeDelayMs = 220L.coerceAtMost(GameConstants.LEVEL_ADVANCE_DELAY_MS)
+            delay(chimeDelayMs)
+            if (isAppInForeground) {
+                if (crossedSpeedTier) {
+                    soundManager.playSpeedUpSound()
+                } else {
+                    soundManager.playLevelUpSound()
+                }
+            }
+            delay(GameConstants.LEVEL_ADVANCE_DELAY_MS - chimeDelayMs)
 
             // Check if app is still in foreground
             if (isAppInForeground) {
@@ -1452,7 +1467,13 @@ class SimonGameViewModel(
         if (!isAppInForeground || !animate) {
             Log.d(TAG, "Skipping game over animation (foreground=$isAppInForeground, animate=$animate)")
             // Just update the game state immediately
-            updateGameOverState(currentLevel, newHighScore, isNewHighScore, blitzElapsedMs)
+            updateGameOverState(
+                currentLevel = currentLevel,
+                newHighScore = newHighScore,
+                isNewHighScore = isNewHighScore,
+                blitzElapsedMs = blitzElapsedMs,
+                playCelebrationSound = false
+            )
             return
         }
 
@@ -1476,7 +1497,8 @@ class SimonGameViewModel(
         currentLevel: Int,
         newHighScore: Int,
         isNewHighScore: Boolean,
-        blitzElapsedMs: Long = 0L
+        blitzElapsedMs: Long = 0L,
+        playCelebrationSound: Boolean = true
     ) {
         // GameOver gates input by state from here on; release the miss lock
         isInputLocked = false
@@ -1506,8 +1528,11 @@ class SimonGameViewModel(
             }
         }
 
-        // If it's a new high score, start text flash animation
+        // If it's a new high score, play celebration fanfare and start text flash animation
         if (isNewHighScore) {
+            if (playCelebrationSound && isAppInForeground) {
+                soundManager.playHighScoreSound()
+            }
             startHighScoreTextAnimation()
         } else {
             // If it's not a new high score, start GAME OVER text animation

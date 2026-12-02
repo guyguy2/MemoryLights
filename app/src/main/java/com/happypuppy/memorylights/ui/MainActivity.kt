@@ -132,6 +132,10 @@ class MainActivity : ComponentActivity() {
 
                 checkResource("${prefix}_error_tone")
             }
+            Log.d(TAG, "Checking universal event SFX:")
+            SimonSoundManager.GameSfx.entries.forEach { sfx ->
+                checkResource(sfx.resourceName)
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Error checking resources", e)
         }

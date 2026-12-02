@@ -56,7 +56,7 @@ def bandlimited_saw(phase: float, harmonics: int = 8) -> float:
     return val * (2.0 / math.pi)
 
 
-def synth_green_fm_pluck(duration_s: float = 0.30) -> list[float]:
+def synth_green_fm_pluck(duration_s: float = 0.34) -> list[float]:
     n = int(duration_s * SAMPLE_RATE)
     two_pi = 2.0 * math.pi
     f_c = 523.25  # C5
@@ -64,15 +64,16 @@ def synth_green_fm_pluck(duration_s: float = 0.30) -> list[float]:
     samples: list[float] = []
     for i in range(n):
         t = i / SAMPLE_RATE
-        mod_index = 2.8 * math.exp(-t * 14.0)
+        mod_index = 3.1 * math.exp(-t * 14.0)
         mod = mod_index * math.sin(two_pi * f_m * t)
-        carrier = math.sin(two_pi * f_c * t + mod) + 0.35 * math.sin(two_pi * (f_c * 0.5) * t)
-        env = adsr(i, n, 0.004, 0.09, 0.40, 0.08)
+        transient = 0.25 * math.sin(two_pi * (f_c * 4.0) * t) * math.exp(-t * 95.0)
+        carrier = math.sin(two_pi * f_c * t + mod) + 0.35 * math.sin(two_pi * (f_c * 0.5) * t) + transient
+        env = adsr(i, n, 0.003, 0.09, 0.38, 0.12)
         samples.append(carrier * env)
     return samples
 
 
-def synth_red_supersaw_stab(duration_s: float = 0.30) -> list[float]:
+def synth_red_supersaw_stab(duration_s: float = 0.35) -> list[float]:
     n = int(duration_s * SAMPLE_RATE)
     two_pi = 2.0 * math.pi
     freqs = (392.00, 394.6, 389.4, 784.00)  # G4 detuned triad + G5
@@ -82,17 +83,17 @@ def synth_red_supersaw_stab(duration_s: float = 0.30) -> list[float]:
     for i in range(n):
         t = i / SAMPLE_RATE
         # Simulated low-pass brightness decay: fewer harmonics over time
-        bright = 1.0 - 0.55 * (t / duration_s)
-        val = 0.0
+        bright = 1.0 - 0.60 * (t / duration_s)
+        val = 0.16 * math.sin(two_pi * 1568.0 * t) * math.exp(-t * 85.0)
         for idx, (f, w) in enumerate(zip(freqs, weights)):
             phases[idx] += two_pi * f / SAMPLE_RATE
             val += w * (math.sin(phases[idx]) + bright * 0.45 * bandlimited_saw(phases[idx], 6))
-        env = adsr(i, n, 0.005, 0.07, 0.55, 0.08)
+        env = adsr(i, n, 0.004, 0.08, 0.50, 0.12)
         samples.append(val * env)
     return samples
 
 
-def synth_yellow_fm_bell(duration_s: float = 0.34) -> list[float]:
+def synth_yellow_fm_bell(duration_s: float = 0.38) -> list[float]:
     n = int(duration_s * SAMPLE_RATE)
     two_pi = 2.0 * math.pi
     f_c = 880.00  # A5
@@ -100,15 +101,15 @@ def synth_yellow_fm_bell(duration_s: float = 0.34) -> list[float]:
     samples: list[float] = []
     for i in range(n):
         t = i / SAMPLE_RATE
-        mod_index = 1.9 * math.exp(-t * 10.0)
+        mod_index = 2.0 * math.exp(-t * 10.0)
         val = math.sin(two_pi * f_c * t + mod_index * math.sin(two_pi * f_m * t))
-        val += 0.25 * math.sin(two_pi * (f_c * 2.0) * t) * math.exp(-t * 12.0)
-        env = adsr(i, n, 0.003, 0.12, 0.30, 0.14)
+        val += 0.28 * math.sin(two_pi * (f_c * 2.0) * t) * math.exp(-t * 14.0)
+        env = adsr(i, n, 0.003, 0.12, 0.28, 0.16)
         samples.append(val * env)
     return samples
 
 
-def synth_blue_sub_bass(duration_s: float = 0.32) -> list[float]:
+def synth_blue_sub_bass(duration_s: float = 0.36) -> list[float]:
     n = int(duration_s * SAMPLE_RATE)
     two_pi = 2.0 * math.pi
     phase = 0.0
@@ -116,19 +117,19 @@ def synth_blue_sub_bass(duration_s: float = 0.32) -> list[float]:
     for i in range(n):
         t = i / SAMPLE_RATE
         # Pitch punch at attack (330 Hz -> 164.81 Hz E3), audible on phone speakers
-        inst_f = 164.81 + 165.0 * math.exp(-t * 28.0)
+        inst_f = 164.81 + 175.0 * math.exp(-t * 30.0)
         phase += two_pi * inst_f / SAMPLE_RATE
         val = (
             0.75 * math.sin(phase)
             + 0.45 * math.sin(2.0 * phase)
-            + 0.22 * math.sin(3.0 * phase) * math.exp(-t * 8.0)
+            + 0.24 * math.sin(3.0 * phase) * math.exp(-t * 8.0)
         )
-        env = adsr(i, n, 0.004, 0.08, 0.65, 0.08)
+        env = adsr(i, n, 0.003, 0.08, 0.60, 0.11)
         samples.append(val * env)
     return samples
 
 
-def synth_purple_arp_blip(duration_s: float = 0.30) -> list[float]:
+def synth_purple_arp_blip(duration_s: float = 0.34) -> list[float]:
     n = int(duration_s * SAMPLE_RATE)
     two_pi = 2.0 * math.pi
     steps = (587.33, 739.99, 880.00)  # D5 -> F#5 -> A5 major arp
@@ -140,13 +141,13 @@ def synth_purple_arp_blip(duration_s: float = 0.30) -> list[float]:
         local_i = i - step_idx * step_len
         f = steps[step_idx]
         phase += two_pi * f / SAMPLE_RATE
-        local_env = adsr(local_i, step_len, 0.003, 0.03, 0.60, 0.02)
+        local_env = adsr(local_i, step_len, 0.003, 0.03, 0.58, 0.04)
         val = 0.7 * math.sin(phase) + 0.35 * bandlimited_saw(phase, 5)
         samples.append(val * local_env)
     return samples
 
 
-def synth_orange_fifth_swell(duration_s: float = 0.32) -> list[float]:
+def synth_orange_fifth_swell(duration_s: float = 0.36) -> list[float]:
     n = int(duration_s * SAMPLE_RATE)
     two_pi = 2.0 * math.pi
     f1 = 349.23  # F4
@@ -158,9 +159,9 @@ def synth_orange_fifth_swell(duration_s: float = 0.32) -> list[float]:
         val = (
             0.6 * math.sin(two_pi * f1 * vib * t)
             + 0.5 * math.sin(two_pi * f2 * vib * t)
-            + 0.2 * math.sin(two_pi * (2.0 * f1) * t)
+            + 0.22 * math.sin(two_pi * (2.0 * f1) * t)
         )
-        env = adsr(i, n, 0.025, 0.08, 0.70, 0.09)
+        env = adsr(i, n, 0.020, 0.08, 0.66, 0.12)
         samples.append(val * env)
     return samples
 
@@ -195,6 +196,13 @@ GENERATORS = {
 }
 
 
+def remove_dc(samples: list[float]) -> list[float]:
+    if not samples:
+        return samples
+    mean = sum(samples) / len(samples)
+    return [s - mean for s in samples]
+
+
 def normalize_peak(samples: list[float], peak_dbfs: float = PEAK_DBFS) -> list[float]:
     peak_target = 10.0 ** (peak_dbfs / 20.0)
     peak = max((abs(s) for s in samples), default=0.0)
@@ -205,7 +213,7 @@ def normalize_peak(samples: list[float], peak_dbfs: float = PEAK_DBFS) -> list[f
 
 
 def write_wav(path: str, samples: list[float]) -> None:
-    normalized = normalize_peak(samples)
+    normalized = normalize_peak(remove_dc(samples))
     pcm = bytearray()
     for s in normalized:
         clamped = max(-1.0, min(1.0, s))
