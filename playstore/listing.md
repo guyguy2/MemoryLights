@@ -62,8 +62,8 @@ PROGRESS AND SHARING
 - Share a 1080x1080 score card to any messaging app
 - Vibration toggle and master mute button
 
-OFFLINE FIRST
-No accounts. No ads. No tracking. No network calls. Your scores live on your device.
+OFFLINE FIRST - 100% OFFLINE & AD-FREE
+No accounts. No ads. No tracking. No internet permission required. Your high scores and statistics live strictly on your device.
 
 If you grew up on the original handheld memory toys, Memory Lights is built for the same itch: quick to play, easy to come back to, and just hard enough to keep you trying one more time.
 ```

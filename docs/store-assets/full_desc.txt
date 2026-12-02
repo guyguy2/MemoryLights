@@ -1,0 +1,39 @@
+Memory Lights is a polished take on the classic memory game. Watch the lights flash a pattern, then repeat it. Each round adds one more step. How far can you go?
+
+GAME MODES
+- Classic: the sequence grows until you miss
+- Speed Blitz: race to level 20 and beat your best time
+- Daily Challenge: everyone gets the same sequence each day
+- 4 or 6 buttons: standard colors, or Memory Lights+ with purple and orange for a tougher challenge
+- Reverse Mode: watch the sequence forward, repeat it backward
+- Practice Mode: wrong taps or timeouts replay the sequence so you can drill tough patterns (high scores are not recorded)
+- Audio-Only Mode: colors are hidden during playback, so you recognize the pattern by sound alone
+- Difficulty: the game speeds up smoothly as you climb
+
+SEVEN SOUND PACKS
+- Standard: classic game sounds
+- Funny: humorous sound effects
+- Electronic: modern synth tones
+- Retro Gaming: 8-bit chiptune
+- Musical: pentatonic piano
+- Nature: birds, water, chimes, and rumble
+- Sci-Fi: chiptune bleeps and zaps
+
+PLAYABLE BY EVERYONE
+- Color-blind mode: a distinct geometric shape on every button
+- Adjustable player timeout (5, 10, 15, or 30 seconds) with a visible countdown ring
+- System Default, Light, Dark, and AMOLED Black themes
+- Screen-reader announcements for level, your turn, and game over
+- 48dp minimum touch targets, reduced-motion support, and content descriptions throughout
+
+PROGRESS AND SHARING
+- Persistent high score, win streaks, and full game statistics
+- Achievements to unlock
+- Pause mid-run, and replay the last sequence after game over
+- Share a 1080x1080 score card to any messaging app
+- Vibration toggle and master mute button
+
+100% OFFLINE & AD-FREE
+No accounts. No ads. No tracking. No internet permission required. Your high scores and statistics live strictly on your device.
+
+If you grew up on the original handheld memory toys, Memory Lights is built for the same itch: quick to play, easy to come back to, and just hard enough to keep you trying one more time.

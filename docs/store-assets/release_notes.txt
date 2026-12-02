@@ -1,0 +1,4 @@
+Memory Lights 1.0.9:
+- Upgraded 3D backlit pad animations, LED glow, and touch sparks
+- Polyphonic audio playback, upgraded sound packs, event SFX, and tactile haptics
+- Refreshed Play Store screenshots and branding
