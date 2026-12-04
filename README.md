@@ -13,7 +13,7 @@
   <a href="https://play.google.com/store/apps/details?id=com.happypuppy.memorylights"><img alt="Get it on Google Play" src="https://img.shields.io/badge/Google%20Play-Download-414141.svg?logo=google-play&logoColor=white"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
   <img alt="Min SDK 31" src="https://img.shields.io/badge/minSdk-31-3DDC84.svg">
-  <img alt="Kotlin 2.4" src="https://img.shields.io/badge/Kotlin-2.4-7F52FF.svg">
+  <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-7F52FF.svg">
   <img alt="Jetpack Compose" src="https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4.svg">
 </p>
 
@@ -78,7 +78,7 @@ Or open the folder in Android Studio and press Run.
 
 | Area | Choice |
 |---|---|
-| Language | Kotlin 2.4 (built into AGP 9, no separate Kotlin plugin) |
+| Language | Kotlin (built into AGP 9, no separate Kotlin plugin) |
 | UI | Jetpack Compose, Material 3 |
 | Architecture | MVVM, `StateFlow`, one `ViewModel` for the game |
 | Dependency injection | Koin |
@@ -89,14 +89,15 @@ Or open the folder in Android Studio and press Run.
 
 ## Project structure
 
-```
+```text
 app/src/main/java/com/happypuppy/memorylights/
 ├── data/          # sound manager, settings and statistics repositories
 ├── di/            # Koin module
 ├── domain/        # game state, enums (buttons, modes, sound packs), models
-└── ui/            # screens, components, navigation, theme, game ViewModel
-tools/sounds/      # reproducible Python generators for all 7 sound packs
-playstore/         # store listing copy, graphics and release checklist
+├── ui/            # screens, components, navigation, theme, game ViewModel
+└── util/          # AppVersionInfo (PackageManager version lookup)
+tools/sounds/      # reproducible Python generators for all 7 sound packs + SFX
+playstore/         # store listing copy and graphics
 docs/              # GitHub Pages site (privacy policy)
 specs/             # roadmap and per-session engineering notes
 ```
@@ -105,7 +106,7 @@ The game logic lives in `SimonGameViewModel`. It moves through five states (`Wai
 
 ## Sound packs
 
-All seven sound packs (`standard`, `electronic`, `retro`, `funny`, `musical`, `scifi`, and `nature`) are synthesized in-house by deterministic Python generators in [`tools/sounds`](tools/sounds), so re-running a script reproduces the same WAV files (`standard`, `electronic`, `retro`, and `funny` use Python stdlib only; `musical`, `scifi`, and `nature` use NumPy/SciPy). There are no third-party samples; see [`SOUND_LICENSES.md`](tools/sounds/SOUND_LICENSES.md).
+All seven sound packs (`standard`, `electronic`, `retro`, `funny`, `musical`, `scifi`, and `nature`) and event SFX are synthesized in-house by deterministic Python generators in [`tools/sounds`](tools/sounds), so re-running a script reproduces the same WAV files (`standard`, `electronic`, `retro`, `funny`, `musical`, and `sfx` use Python stdlib only; `scifi` and `nature` use NumPy/SciPy). There are no third-party samples; see [`SOUND_LICENSES.md`](tools/sounds/SOUND_LICENSES.md).
 
 ## Privacy
 
@@ -113,7 +114,7 @@ The app makes no network calls and collects no data. Its only permission is `VIB
 
 ## Contributing
 
-Issues and pull requests are welcome. Before opening a pull request, please run `./gradlew test lint` and add tests alongside any behavior change. The project conventions are in [`CLAUDE.md`](CLAUDE.md).
+Issues and pull requests are welcome. Before opening a pull request, please run `./gradlew test lint` and add tests alongside any behavior change. The project conventions are in [`AGENTS.md`](AGENTS.md).
 
 ## License
 
