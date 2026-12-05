@@ -248,21 +248,19 @@ fun SettingsScreen(
 
                 SettingsCard(
                     onClick = {
-                        val intent = Intent(Intent.ACTION_VIEW).apply {
-                            data = "https://play.google.com/store/apps/details?id=com.happypuppy.memorylights".toUri()
-                            setPackage("com.android.vending")
-                        }
-                        try {
-                            context.startActivity(intent)
-                        } catch (_: ActivityNotFoundException) {
-                            // Fallback to web browser when the Play Store app isn't installed
-                            // (e.g. side-loaded build, GMS-less device).
-                            val fallbackIntent = Intent(
-                                Intent.ACTION_VIEW,
-                                "https://play.google.com/store/apps/details?id=com.happypuppy.memorylights".toUri()
-                            )
-                            context.startActivity(fallbackIntent)
-                        }
+                        openPlayStore(
+                            packageName = context.packageName,
+                            launchUri = { uri ->
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, uri.toUri()).apply {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                )
+                            },
+                            onUnavailable = {
+                                toast(resources.getString(R.string.settings_rate_unavailable))
+                            }
+                        )
                     }
                 ) {
                     Row(
@@ -806,5 +804,21 @@ private fun AboutDialogPreview() {
             versionInfo = "1.0.3 (4)",
             onDismiss = {}
         )
+    }
+}
+
+internal fun openPlayStore(
+    packageName: String,
+    launchUri: (String) -> Unit,
+    onUnavailable: () -> Unit,
+) {
+    try {
+        launchUri("market://details?id=$packageName")
+    } catch (_: ActivityNotFoundException) {
+        try {
+            launchUri("https://play.google.com/store/apps/details?id=$packageName")
+        } catch (_: ActivityNotFoundException) {
+            onUnavailable()
+        }
     }
 }
