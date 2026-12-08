@@ -13,7 +13,8 @@ enum class SoundPack(
     @StringRes val displayNameRes: Int,
     @StringRes val descriptionRes: Int,
     val resourcePrefix: String,
-    val isAvailable: Boolean = true
+    val isAvailable: Boolean = true,
+    val isBuiltIn: Boolean = true
 ) {
     STANDARD(R.string.sound_pack_standard_name, R.string.sound_pack_standard_desc, "standard"),
     FUNNY(R.string.sound_pack_funny_name, R.string.sound_pack_funny_desc, "funny"),
@@ -21,5 +22,16 @@ enum class SoundPack(
     RETRO(R.string.sound_pack_retro_name, R.string.sound_pack_retro_desc, "retro"),
     MUSICAL(R.string.sound_pack_musical_name, R.string.sound_pack_musical_desc, "musical"),
     NATURE(R.string.sound_pack_nature_name, R.string.sound_pack_nature_desc, "nature"),
-    SCI_FI(R.string.sound_pack_scifi_name, R.string.sound_pack_scifi_desc, "scifi")
+    SCI_FI(R.string.sound_pack_scifi_name, R.string.sound_pack_scifi_desc, "scifi"),
+    CUSTOM(
+        displayNameRes = R.string.sound_pack_custom_name,
+        descriptionRes = R.string.sound_pack_custom_desc,
+        resourcePrefix = "custom",
+        isAvailable = true,
+        isBuiltIn = false
+    );
+
+    companion object {
+        val builtInEntries: List<SoundPack> = entries.filter { it.isBuiltIn }
+    }
 }

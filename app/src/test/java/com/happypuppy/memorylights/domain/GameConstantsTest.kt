@@ -80,4 +80,20 @@ class GameConstantsTest {
         assertTrue(GameConstants.HIGH_SCORE_DISPLAY_MS > 0)
         assertTrue(GameConstants.GAME_OVER_TEXT_DISPLAY_MS > 0)
     }
+
+    @Test
+    fun `custom sound duration rules and melody scale rates match spec`() {
+        assertTrue(GameConstants.CUSTOM_AUDIO_SAMPLE_RATE == 44_100)
+        assertTrue(GameConstants.CUSTOM_PAD_MIN_DURATION_MS == 150L)
+        assertTrue(GameConstants.CUSTOM_PAD_MAX_DURATION_MS == 600L)
+        assertTrue(GameConstants.CUSTOM_ERROR_MIN_DURATION_MS == 300L)
+        assertTrue(GameConstants.CUSTOM_ERROR_MAX_DURATION_MS == 1_500L)
+        assertTrue(GameConstants.CUSTOM_RECORDING_WINDOW_MS == 3_000L)
+        assertTrue(GameConstants.CUSTOM_PAD_MIN_DURATION_MS < GameConstants.CUSTOM_PAD_MAX_DURATION_MS)
+        assertTrue(GameConstants.CUSTOM_ERROR_MIN_DURATION_MS < GameConstants.CUSTOM_ERROR_MAX_DURATION_MS)
+        assertTrue(GameConstants.CUSTOM_ERROR_MAX_DURATION_MS < GameConstants.CUSTOM_RECORDING_WINDOW_MS)
+        assertTrue(GameConstants.CUSTOM_MELODY_PITCH_RATES.size == 6)
+        assertTrue(GameConstants.CUSTOM_MELODY_PITCH_RATES.first() == 1.0f)
+        assertTrue(GameConstants.CUSTOM_MELODY_PITCH_RATES.last() == 2.0f)
+    }
 }

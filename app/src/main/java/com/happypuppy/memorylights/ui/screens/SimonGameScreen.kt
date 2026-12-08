@@ -69,6 +69,7 @@ import com.happypuppy.memorylights.ui.components.SimonButtonGrid
 import com.happypuppy.memorylights.ui.components.SlimMetadataStrip
 import com.happypuppy.memorylights.ui.components.consumeCircularTouch
 import com.happypuppy.memorylights.ui.components.formatBlitzTime
+import com.happypuppy.memorylights.ui.navigation.CustomSoundsRoute
 import com.happypuppy.memorylights.ui.navigation.GameModesRoute
 import com.happypuppy.memorylights.ui.navigation.GameRoute
 import com.happypuppy.memorylights.ui.navigation.GameplayRoute
@@ -79,7 +80,9 @@ import com.happypuppy.memorylights.ui.share.ScoreShareHelper
 import com.happypuppy.memorylights.ui.theme.LocalGameAccentColors
 import com.happypuppy.memorylights.ui.theme.LocalReducedMotion
 import com.happypuppy.memorylights.ui.theme.MyApplicationTheme
+import com.happypuppy.memorylights.ui.viewmodels.CustomSoundsViewModel
 import com.happypuppy.memorylights.ui.viewmodels.SimonGameViewModel
+import org.koin.androidx.compose.koinViewModel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
@@ -183,6 +186,14 @@ fun MemoryLightsGame(viewModel: SimonGameViewModel) {
             SoundAndHapticsScreen(
                 currentSoundPack = uiState.currentSoundPack,
                 onSoundPackSelected = { viewModel.setSoundPack(it) },
+                onEditCustomSounds = { navController.navigate(CustomSoundsRoute) },
+                onBackPressed = { navController.popBackStack() }
+            )
+        }
+        composable<CustomSoundsRoute> {
+            val customSoundsViewModel: CustomSoundsViewModel = koinViewModel()
+            CustomSoundsRouteScreen(
+                viewModel = customSoundsViewModel,
                 onBackPressed = { navController.popBackStack() }
             )
         }

@@ -19,7 +19,7 @@ Memory Lights does not collect, store, or transmit any personal data. The app ma
 - Usage analytics or telemetry
 - Crash reports
 - Location data
-- Photos, contacts, calendar, microphone, or camera access
+- Photos, contacts, calendar, or camera access
 - Any other data of any kind
 
 ## Data we share
@@ -33,16 +33,18 @@ The app stores the following locally using Android's DataStore (a private app-on
 - Your high scores (Standard mode and Memory Lights+ mode)
 - Your settings (sound pack choice, vibration on/off, sound on/off, difficulty on/off, Memory Lights+ on/off, player timeout, practice mode, reverse mode)
 - Your gameplay statistics (games played, average score, total score, best streak, current streak)
+- Your optional custom sound recordings (if you use the "My Custom Sounds" feature), stored strictly as local audio files in app-private storage (`filesDir/custom_sounds/`)
 
-This data never leaves your device. It is not backed up to our servers (we do not have servers). You can wipe it any time via the in-app **Reset Score & Statistics** button or by uninstalling the app or clearing app data in Android system settings.
+This data never leaves your device. Custom sound recordings are explicitly excluded from Android cloud backup and device transfer. None of this data is backed up to our servers (we do not have servers). You can delete your custom recordings any time via the in-app **Reset All** button in **My Custom Sounds**, wipe scores via **Reset Score & Statistics**, or remove all app data by uninstalling the app or clearing app data in Android system settings.
 
 ## Permissions
 
-Memory Lights requests one Android permission:
+Memory Lights requests two Android permissions:
 
-- **`android.permission.VIBRATE`** — used to provide tactile feedback when you press a button. You can disable vibration in the app's top-bar toggle.
+- **`android.permission.VIBRATE`** - used to provide tactile feedback when you press a button. You can disable vibration in the app's top-bar toggle.
+- **`android.permission.RECORD_AUDIO`** (optional) - requested only if and when you tap **Record** inside **My Custom Sounds** to record your own pad or error sound clips. Microphone access is never requested at app launch, and the app works normally without it. Recordings are processed and stored strictly on your device, excluded from cloud backup, and deleted when you clear them or uninstall the app.
 
-The app does not request internet, location, storage, microphone, camera, contacts, or any other permission.
+The app does not request internet, location, storage, camera, contacts, or any other permission.
 
 ## Network use
 

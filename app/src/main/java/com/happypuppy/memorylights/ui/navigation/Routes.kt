@@ -27,3 +27,6 @@ object GameplayRoute
 
 @Serializable
 object SoundAndHapticsRoute
+
+@Serializable
+object CustomSoundsRoute

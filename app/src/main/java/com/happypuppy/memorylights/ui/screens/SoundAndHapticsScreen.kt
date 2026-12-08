@@ -42,7 +42,8 @@ import kotlinx.coroutines.launch
 fun SoundAndHapticsScreen(
     currentSoundPack: SoundPack,
     onSoundPackSelected: (SoundPack) -> Unit,
-    onBackPressed: () -> Unit
+    onBackPressed: () -> Unit,
+    onEditCustomSounds: () -> Unit = {}
 ) {
     val soundPackListState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
@@ -144,7 +145,8 @@ fun SoundAndHapticsScreen(
                                         onSoundPackSelected(soundPack)
                                         toast(resources.getString(R.string.snack_sound_pack, resources.getString(soundPack.displayNameRes)))
                                     }
-                                }
+                                },
+                                onEditClick = if (soundPack == SoundPack.CUSTOM) onEditCustomSounds else null
                             )
                         }
 

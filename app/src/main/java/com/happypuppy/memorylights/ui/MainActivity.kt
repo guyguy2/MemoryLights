@@ -117,7 +117,7 @@ class MainActivity : ComponentActivity() {
     private fun checkSoundResources() {
         if (!BuildConfig.DEBUG) return
         try {
-            val soundPacks = SoundPack.entries.filter { it.isAvailable }
+            val soundPacks = SoundPack.entries.filter { it.isBuiltIn && it.isAvailable }
             val buttons = SimonButton.entries
 
             Log.d(TAG, "Checking sound resources:")

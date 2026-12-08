@@ -168,6 +168,8 @@ class SimonGameViewModel(
         }
 
         // Update sound manager with saved settings
+        soundManager.setCustomFallbackPack(settings.customFallbackSoundPack)
+        soundManager.setOneSoundMelodyEnabled(settings.customOneSoundMelodyEnabled)
         soundManager.setSoundPack(resolvedSoundPack)
         soundManager.setVibrationEnabled(settings.vibrateEnabled)
         soundManager.setSoundMuted(!settings.soundEnabled)

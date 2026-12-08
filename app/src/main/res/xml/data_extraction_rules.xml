@@ -5,15 +5,10 @@
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <!-- Exclude user-recorded custom sounds so voice recordings never leave the device -->
+        <exclude domain="file" path="custom_sounds/" />
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <exclude domain="file" path="custom_sounds/" />
     </device-transfer>
-    -->
 </data-extraction-rules>

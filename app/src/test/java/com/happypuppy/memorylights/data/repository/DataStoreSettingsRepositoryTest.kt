@@ -282,6 +282,31 @@ class DataStoreSettingsRepositoryTest {
     }
 
     @Test
+    fun `custom fallback pack persists built-in packs and ignores non-built-in CUSTOM`() =
+        runTest(testScope.testScheduler) {
+            repo.settingsFlow.test {
+                assertEquals(SoundPack.STANDARD, awaitItem().customFallbackSoundPack)
+                repo.setCustomFallbackSoundPack(SoundPack.FUNNY)
+                assertEquals(SoundPack.FUNNY, awaitItem().customFallbackSoundPack)
+                repo.setCustomFallbackSoundPack(SoundPack.CUSTOM)
+                // Persisted invalid value on disk also falls back safely to STANDARD
+                dataStore.edit { it[stringPreferencesKey("custom_fallback_sound_pack")] = "CUSTOM" }
+                assertEquals(SoundPack.STANDARD, awaitItem().customFallbackSoundPack)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `setCustomOneSoundMelodyEnabled persists`() = runTest(testScope.testScheduler) {
+        repo.settingsFlow.test {
+            assertFalse(awaitItem().customOneSoundMelodyEnabled)
+            repo.setCustomOneSoundMelodyEnabled(true)
+            assertTrue(awaitItem().customOneSoundMelodyEnabled)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `close is a no-op when scope is injected`() {
         val injectedScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val job = injectedScope.coroutineContext[Job]!!

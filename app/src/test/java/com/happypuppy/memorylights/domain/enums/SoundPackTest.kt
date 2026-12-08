@@ -15,12 +15,15 @@ import kotlin.math.log10
 class SoundPackTest {
 
     @Test
-    fun `all 7 sound packs are available and map to 49 distinct non-zero raw resources`() {
-        assertEquals(7, SoundPack.entries.size)
+    fun `all 7 built-in sound packs are available and map to 49 distinct non-zero raw resources`() {
+        val builtInPacks = SoundPack.entries.filter { it.isBuiltIn }
+        assertEquals(7, builtInPacks.size)
+        assertEquals(8, SoundPack.entries.size)
         assertTrue(SoundPack.entries.all { it.isAvailable })
+        assertTrue(!SoundPack.CUSTOM.isBuiltIn)
 
         val resolvedIds = mutableSetOf<Int>()
-        SoundPack.entries.forEach { pack ->
+        builtInPacks.forEach { pack ->
             SimonButton.entries.forEach { button ->
                 val name = "${pack.resourcePrefix}_${button.name.lowercase()}_tone"
                 val id = SimonSoundManager.getResourceId(name)
@@ -65,7 +68,7 @@ class SoundPackTest {
         val hashes = mutableSetOf<String>()
         val digest = MessageDigest.getInstance("SHA-256")
 
-        SoundPack.entries.forEach { pack ->
+        SoundPack.entries.filter { it.isBuiltIn }.forEach { pack ->
             val fileNames = SimonButton.entries.map {
                 "${pack.resourcePrefix}_${it.name.lowercase()}_tone.wav"
             } + "${pack.resourcePrefix}_error_tone.wav"

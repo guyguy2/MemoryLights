@@ -5,6 +5,12 @@
     <!-- Add vibration permission -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- Optional microphone permission for user-recorded custom sounds (requested only on Record tap) -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature
+        android:name="android.hardware.microphone"
+        android:required="false" />
+
     <application
         android:name=".SimonApp"
         android:allowBackup="true"

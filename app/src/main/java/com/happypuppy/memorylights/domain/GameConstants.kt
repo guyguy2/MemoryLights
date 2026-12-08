@@ -46,4 +46,23 @@ object GameConstants {
     const val MIN_VOLUME = 0.0f
     const val MAX_VOLUME = 1.0f
     const val VIBRATION_DURATION_MS = 100L
+
+    // Custom recorded sound rules (evaluated AFTER silence trimming)
+    const val CUSTOM_AUDIO_SAMPLE_RATE = 44_100
+    const val CUSTOM_PAD_MIN_DURATION_MS = 150L
+    const val CUSTOM_PAD_MAX_DURATION_MS = 600L
+    const val CUSTOM_ERROR_MIN_DURATION_MS = 300L
+    const val CUSTOM_ERROR_MAX_DURATION_MS = 1_500L
+    const val CUSTOM_RECORDING_WINDOW_MS = 3_000L
+    const val CUSTOM_TRIM_PRE_ROLL_MS = 5L
+    const val CUSTOM_TRIM_FADE_IN_MS = 5L
+    const val CUSTOM_TRIM_FADE_OUT_MS = 20L
+    const val CUSTOM_TRIM_TAIL_FADE_OUT_MS = 5L
+    const val CUSTOM_TRIM_RELATIVE_THRESHOLD = 0.08
+    const val CUSTOM_TRIM_ABSOLUTE_FLOOR = 100.0
+    const val CUSTOM_TOO_QUIET_DBFS = -40.0
+    const val CUSTOM_TARGET_PEAK_DBFS = -1.0
+
+    // Musical scale playback rates for 1-Sound Melody mode (C, D, E, G, A, C')
+    val CUSTOM_MELODY_PITCH_RATES = floatArrayOf(1.0f, 1.122f, 1.260f, 1.498f, 1.682f, 2.0f)
 }

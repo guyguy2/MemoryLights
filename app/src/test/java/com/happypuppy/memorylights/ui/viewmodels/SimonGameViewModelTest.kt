@@ -1445,4 +1445,22 @@ class SimonGameViewModelTest {
             vm.onButtonClick(target, isPress = false)
             verify(exactly = 1) { soundManager.playButtonReleaseHaptic() }
         }
+
+    @Test
+    fun `initial settings sync custom sound pack, fallback pack, and 1-sound melody to soundManager`() =
+        runTest(testDispatcher.scheduler) {
+            val vm = createViewModel(
+                AppSettings(
+                    soundPack = SoundPack.CUSTOM,
+                    customFallbackSoundPack = SoundPack.FUNNY,
+                    customOneSoundMelodyEnabled = true
+                )
+            )
+            runCurrent()
+
+            assertEquals(SoundPack.CUSTOM, vm.uiState.value.currentSoundPack)
+            verify { soundManager.setCustomFallbackPack(SoundPack.FUNNY) }
+            verify { soundManager.setOneSoundMelodyEnabled(true) }
+            verify { soundManager.setSoundPack(SoundPack.CUSTOM) }
+        }
 }

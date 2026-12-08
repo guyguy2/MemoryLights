@@ -13,9 +13,13 @@ import android.os.VibratorManager
 import android.util.Log
 import com.happypuppy.memorylights.BuildConfig
 import com.happypuppy.memorylights.R
+import com.happypuppy.memorylights.data.repository.CustomSoundRepository
 import com.happypuppy.memorylights.domain.GameConstants
+import com.happypuppy.memorylights.domain.enums.CustomSoundSlot
 import com.happypuppy.memorylights.domain.enums.SimonButton
 import com.happypuppy.memorylights.domain.enums.SoundPack
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -27,7 +31,10 @@ import java.util.concurrent.ConcurrentHashMap
  * - Graceful degradation: Falls back to haptic feedback when sounds fail
  * - Volume control: Supports master volume adjustment
  */
-class SimonSoundManager(private val context: Context) : ComponentCallbacks2 {
+class SimonSoundManager(
+    private val context: Context,
+    private val customSoundRepository: CustomSoundRepository? = null
+) : ComponentCallbacks2 {
 
     enum class GameSfx(val resourceName: String) {
         PAD_CLICK("sfx_pad_click"),
@@ -190,8 +197,20 @@ class SimonSoundManager(private val context: Context) : ComponentCallbacks2 {
     // Currently active sound pack
     private var currentSoundPack = SoundPack.STANDARD
 
-    // Track load status
+    // Track load status and async awaiters for slot hot-reloads
     private val loadStatusMap = ConcurrentHashMap<Int, Boolean>()
+    private val pendingLoadDeferreds = ConcurrentHashMap<Int, CompletableDeferred<Boolean>>()
+
+    // Custom sound pack state
+    private val customRecordedButtons = ConcurrentHashMap.newKeySet<SimonButton>()
+    @Volatile
+    private var customMelodySoundId: Int? = null
+    @Volatile
+    private var customFallbackSoundPack: SoundPack =
+        customSoundRepository?.fallbackSoundPack?.value ?: SoundPack.STANDARD
+    @Volatile
+    private var oneSoundMelodyEnabled: Boolean =
+        customSoundRepository?.oneSoundMelodyEnabled?.value ?: false
 
     // Track currently playing streams for polyphonic overlap and clean shutdown
     private val activeButtonStreams = ConcurrentHashMap<SimonButton, Int>()
@@ -227,6 +246,7 @@ class SimonSoundManager(private val context: Context) : ComponentCallbacks2 {
         soundPool.setOnLoadCompleteListener { _, sampleId, status ->
             val success = status == 0
             loadStatusMap[sampleId] = success
+            pendingLoadDeferreds.remove(sampleId)?.complete(success)
             Log.d(TAG, "Sound loaded: ID=$sampleId, Success=$success")
 
             soundsLoadedCount++
@@ -348,14 +368,16 @@ class SimonSoundManager(private val context: Context) : ComponentCallbacks2 {
 
         Log.d(TAG, "On-demand loading sound pack: ${soundPack.name}")
 
-        // Check if this pack shares resources with an already loaded pack
-        val existingPack = loadedSoundPacks.find { it.resourcePrefix == soundPack.resourcePrefix }
-        if (existingPack != null) {
-            Log.d(TAG, "Sound pack ${soundPack.name} uses same resources as ${existingPack.name}, reusing")
-            soundPackMap[soundPack] = soundPackMap[existingPack] ?: emptyMap()
-            errorSoundMap[soundPack] = errorSoundMap[existingPack] ?: 0
-            loadedSoundPacks.add(soundPack)
-            return true
+        // Check if this built-in pack shares resources with an already loaded built-in pack
+        if (soundPack.isBuiltIn) {
+            val existingPack = loadedSoundPacks.find { it.isBuiltIn && it.resourcePrefix == soundPack.resourcePrefix }
+            if (existingPack != null) {
+                Log.d(TAG, "Sound pack ${soundPack.name} uses same resources as ${existingPack.name}, reusing")
+                soundPackMap[soundPack] = soundPackMap[existingPack] ?: emptyMap()
+                errorSoundMap[soundPack] = errorSoundMap[existingPack] ?: 0
+                loadedSoundPacks.add(soundPack)
+                return true
+            }
         }
 
         // Load the sound pack
@@ -370,6 +392,10 @@ class SimonSoundManager(private val context: Context) : ComponentCallbacks2 {
      * Load sounds for a specific sound pack
      */
     private fun loadSoundPack(soundPack: SoundPack) {
+        if (!soundPack.isBuiltIn) {
+            loadCustomSoundPack()
+            return
+        }
         val prefix = soundPack.resourcePrefix
         Log.d(TAG, "Loading sound pack: ${soundPack.name} with prefix: $prefix")
 
@@ -442,6 +468,259 @@ class SimonSoundManager(private val context: Context) : ComponentCallbacks2 {
         } catch (e: Exception) {
             Log.e(TAG, "Error loading $prefix sounds", e)
             e.printStackTrace()
+        }
+    }
+
+    private fun loadCustomSoundPack(): List<Int> {
+        val fallbackPack = customFallbackSoundPack.takeIf { it.isBuiltIn } ?: SoundPack.STANDARD
+        val loadedIds = mutableListOf<Int>()
+        val buttonSoundMap = mutableMapOf<SimonButton, Int>()
+        customRecordedButtons.clear()
+
+        try {
+            SimonButton.entries.forEach { button ->
+                val slot = CustomSoundSlot.fromButton(button)
+                val customFile = customSoundRepository?.getExistingSlotFile(slot)
+                val soundId = if (customFile != null) {
+                    customRecordedButtons.add(button)
+                    soundPool.load(customFile.absolutePath, 1)
+                } else {
+                    loadFallbackRawSound("${fallbackPack.resourcePrefix}_${button.name.lowercase()}_tone")
+                }
+                if (soundId != 0) {
+                    buttonSoundMap[button] = soundId
+                    loadedIds.add(soundId)
+                }
+            }
+
+            val customErrorFile = customSoundRepository?.getExistingSlotFile(CustomSoundSlot.ERROR)
+            val errorSoundId = if (customErrorFile != null) {
+                soundPool.load(customErrorFile.absolutePath, 1)
+            } else {
+                loadFallbackRawSound("${fallbackPack.resourcePrefix}_error_tone")
+            }
+            if (errorSoundId != 0) {
+                errorSoundMap[SoundPack.CUSTOM] = errorSoundId
+                loadedIds.add(errorSoundId)
+            }
+
+            val melodyFile = customSoundRepository?.getExistingSlotFile(CustomSoundSlot.MELODY)
+            customMelodySoundId = if (melodyFile != null) {
+                val melodyId = soundPool.load(melodyFile.absolutePath, 1)
+                if (melodyId != 0) {
+                    loadedIds.add(melodyId)
+                    melodyId
+                } else null
+            } else {
+                null
+            }
+
+            soundPackMap[SoundPack.CUSTOM] = buttonSoundMap
+            loadedSoundPacks.add(SoundPack.CUSTOM)
+            logSoundPackSummary(SoundPack.CUSTOM, buttonSoundMap)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error loading CUSTOM sound pack", e)
+        }
+        return loadedIds
+    }
+
+    private fun loadFallbackRawSound(resourceName: String): Int {
+        val resourceId = getResourceId(resourceName)
+        return if (resourceId != 0) {
+            soundPool.load(context, resourceId, 1)
+        } else {
+            Log.e(TAG, "Fallback raw resource not found: $resourceName")
+            0
+        }
+    }
+
+    private suspend fun awaitSoundLoaded(soundId: Int, timeoutMs: Long = 2_000L): Boolean {
+        if (soundId == 0) return false
+        loadStatusMap[soundId]?.let { return it }
+        val deferred = pendingLoadDeferreds.computeIfAbsent(soundId) { CompletableDeferred() }
+        loadStatusMap[soundId]?.let {
+            pendingLoadDeferreds.remove(soundId)
+            deferred.complete(it)
+            return it
+        }
+        return withTimeoutOrNull(timeoutMs) { deferred.await() } ?: (loadStatusMap[soundId] == true)
+    }
+
+    /**
+     * Configure the fallback built-in pack used for unrecorded slots in [SoundPack.CUSTOM].
+     */
+    fun setCustomFallbackPack(pack: SoundPack) {
+        if (!pack.isBuiltIn) return
+        customFallbackSoundPack = pack
+    }
+
+    /**
+     * Toggle 1-Sound Melody mode (single custom clip pitch-shifted across all pads).
+     */
+    fun setOneSoundMelodyEnabled(enabled: Boolean) {
+        oneSoundMelodyEnabled = enabled
+    }
+
+    /**
+     * Stop all playing SoundPool streams before opening AudioRecord so in-app audio
+     * never bleeds into the microphone capture.
+     */
+    fun prepareForRecording() {
+        stopAllSounds()
+    }
+
+    /**
+     * Unload and reload a single custom slot in SoundPool, awaiting load completion
+     * so immediate preview playback never drops due to the async-load race.
+     */
+    suspend fun reloadCustomSlot(slot: CustomSoundSlot): Boolean {
+        if (!loadedSoundPacks.contains(SoundPack.CUSTOM)) {
+            return reloadCustomPack()
+        }
+
+        val fallbackPack = customFallbackSoundPack.takeIf { it.isBuiltIn } ?: SoundPack.STANDARD
+        val customFile = customSoundRepository?.getExistingSlotFile(slot)
+
+        return when {
+            slot.isMelody -> {
+                customMelodySoundId?.let { oldId ->
+                    soundPool.unload(oldId)
+                    loadStatusMap.remove(oldId)
+                }
+                if (customFile != null) {
+                    val newId = soundPool.load(customFile.absolutePath, 1)
+                    customMelodySoundId = if (newId != 0) newId else null
+                    awaitSoundLoaded(newId)
+                } else {
+                    customMelodySoundId = null
+                    true
+                }
+            }
+            slot.isError -> {
+                errorSoundMap[SoundPack.CUSTOM]?.let { oldId ->
+                    soundPool.unload(oldId)
+                    loadStatusMap.remove(oldId)
+                }
+                val newId = if (customFile != null) {
+                    soundPool.load(customFile.absolutePath, 1)
+                } else {
+                    loadFallbackRawSound("${fallbackPack.resourcePrefix}_error_tone")
+                }
+                if (newId != 0) {
+                    errorSoundMap[SoundPack.CUSTOM] = newId
+                    awaitSoundLoaded(newId)
+                } else {
+                    errorSoundMap.remove(SoundPack.CUSTOM)
+                    false
+                }
+            }
+            slot.button != null -> {
+                val button = slot.button
+                val updatedMap = soundPackMap[SoundPack.CUSTOM]?.toMutableMap() ?: mutableMapOf()
+                updatedMap[button]?.let { oldId ->
+                    soundPool.unload(oldId)
+                    loadStatusMap.remove(oldId)
+                }
+                val newId = if (customFile != null) {
+                    customRecordedButtons.add(button)
+                    soundPool.load(customFile.absolutePath, 1)
+                } else {
+                    customRecordedButtons.remove(button)
+                    loadFallbackRawSound("${fallbackPack.resourcePrefix}_${button.name.lowercase()}_tone")
+                }
+                if (newId != 0) {
+                    updatedMap[button] = newId
+                    soundPackMap[SoundPack.CUSTOM] = updatedMap
+                    awaitSoundLoaded(newId)
+                } else {
+                    updatedMap.remove(button)
+                    soundPackMap[SoundPack.CUSTOM] = updatedMap
+                    false
+                }
+            }
+            else -> false
+        }
+    }
+
+    /**
+     * Unload and reload the entire [SoundPack.CUSTOM] pack and await completion.
+     */
+    suspend fun reloadCustomPack(): Boolean {
+        unloadCustomSoundPack()
+        val loadedIds = loadCustomSoundPack()
+        var allReady = true
+        for (id in loadedIds) {
+            if (!awaitSoundLoaded(id)) {
+                allReady = false
+            }
+        }
+        return allReady
+    }
+
+    private fun unloadCustomSoundPack() {
+        loadedSoundPacks.remove(SoundPack.CUSTOM)
+        soundPackMap.remove(SoundPack.CUSTOM)?.values?.forEach { soundId ->
+            soundPool.unload(soundId)
+            loadStatusMap.remove(soundId)
+        }
+        errorSoundMap.remove(SoundPack.CUSTOM)?.let { errorSoundId ->
+            soundPool.unload(errorSoundId)
+            loadStatusMap.remove(errorSoundId)
+        }
+        customMelodySoundId?.let { melodyId ->
+            soundPool.unload(melodyId)
+            loadStatusMap.remove(melodyId)
+        }
+        customMelodySoundId = null
+        customRecordedButtons.clear()
+    }
+
+    /**
+     * Audition a specific custom slot from the Custom Sound Studio (even if another
+     * sound pack is currently active for gameplay).
+     */
+    suspend fun playCustomSlotPreview(slot: CustomSoundSlot) {
+        if (isPaused || isMuted) return
+        if (!loadedSoundPacks.contains(SoundPack.CUSTOM)) {
+            reloadCustomPack()
+        }
+
+        when {
+            slot.isMelody -> {
+                val melodyId = customMelodySoundId
+                val targetId = melodyId ?: soundPackMap[SoundPack.CUSTOM]?.get(SimonButton.GREEN) ?: return
+                if (!awaitSoundLoaded(targetId)) return
+                stopAllSounds()
+                val streamId = playSoundWithVolume(targetId, rate = 1.0f)
+                if (streamId != 0) {
+                    synchronized(activeEventStreams) { activeEventStreams.add(streamId) }
+                }
+            }
+            slot.isError -> {
+                val errorId = errorSoundMap[SoundPack.CUSTOM] ?: return
+                if (!awaitSoundLoaded(errorId)) return
+                stopAllSounds()
+                val streamId = playSoundWithVolume(errorId, GameConstants.MAX_VOLUME, rate = 1.0f)
+                if (streamId != 0) {
+                    synchronized(activeEventStreams) { activeEventStreams.add(streamId) }
+                }
+            }
+            slot.button != null -> {
+                val button = slot.button
+                activeButtonStreams.remove(button)?.let { soundPool.stop(it) }
+                val melodyId = if (oneSoundMelodyEnabled) customMelodySoundId else null
+                val (targetId, rate) = if (melodyId != null) {
+                    melodyId to CustomSoundSlot.melodyPitchRateFor(button)
+                } else {
+                    val padId = soundPackMap[SoundPack.CUSTOM]?.get(button) ?: return
+                    padId to 1.0f
+                }
+                if (!awaitSoundLoaded(targetId)) return
+                val streamId = playSoundWithVolume(targetId, rate = rate)
+                if (streamId != 0) {
+                    activeButtonStreams[button] = streamId
+                }
+            }
         }
     }
 
@@ -770,6 +1049,19 @@ class SimonSoundManager(private val context: Context) : ComponentCallbacks2 {
         // Stop only an active stream for this same button so other pads' tails overlap smoothly
         activeButtonStreams.remove(button)?.let { soundPool.stop(it) }
 
+        // 1-Sound Melody mode: pitch-shift the single recorded melody clip across all pads
+        if (currentSoundPack == SoundPack.CUSTOM && oneSoundMelodyEnabled) {
+            val melodyId = customMelodySoundId
+            if (melodyId != null && loadStatusMap[melodyId] == true) {
+                val rate = CustomSoundSlot.melodyPitchRateFor(button)
+                val playId = playSoundWithVolume(melodyId, rate = rate)
+                if (playId != 0) {
+                    activeButtonStreams[button] = playId
+                }
+                return
+            }
+        }
+
         val soundMap = soundPackMap[currentSoundPack]
         if (soundMap == null) {
             Log.e(TAG, "Sound map not found for sound pack: ${currentSoundPack.name}")
@@ -804,7 +1096,8 @@ class SimonSoundManager(private val context: Context) : ComponentCallbacks2 {
         if (playId != 0) {
             activeButtonStreams[button] = playId
         }
-        if (isPlayerPressed) {
+        val isCustomPadClip = currentSoundPack == SoundPack.CUSTOM && button in customRecordedButtons
+        if (isPlayerPressed && !isCustomPadClip) {
             playEventSfx(GameSfx.PAD_CLICK, volumeMultiplier = 0.28f)
         }
     }
@@ -867,17 +1160,22 @@ class SimonSoundManager(private val context: Context) : ComponentCallbacks2 {
     }
 
     /**
-     * Play a sound with the current master volume setting and return its SoundPool stream ID
+     * Play a sound with the current master volume setting and playback rate, returning its SoundPool stream ID
      */
-    private fun playSoundWithVolume(soundId: Int, volumeMultiplier: Float = 1.0f): Int {
+    private fun playSoundWithVolume(
+        soundId: Int,
+        volumeMultiplier: Float = 1.0f,
+        rate: Float = 1.0f
+    ): Int {
         val volume = masterVolume * volumeMultiplier
         val clampedVolume = volume.coerceIn(GameConstants.MIN_VOLUME, GameConstants.MAX_VOLUME)
+        val clampedRate = rate.coerceIn(0.5f, 2.0f)
 
-        val playId = soundPool.play(soundId, clampedVolume, clampedVolume, 1, 0, 1.0f)
+        val playId = soundPool.play(soundId, clampedVolume, clampedVolume, 1, 0, clampedRate)
         if (playId == 0) {
             Log.e(TAG, "Failed to play sound (playId=0)")
         } else {
-            Log.d(TAG, "Playing sound (playId=$playId, volume=$clampedVolume)")
+            Log.d(TAG, "Playing sound (playId=$playId, volume=$clampedVolume, rate=$clampedRate)")
         }
         return playId
     }
@@ -950,6 +1248,8 @@ class SimonSoundManager(private val context: Context) : ComponentCallbacks2 {
      */
     fun release() {
         Log.d(TAG, "Releasing SoundPool resources")
+        pendingLoadDeferreds.values.forEach { it.complete(false) }
+        pendingLoadDeferreds.clear()
         stopAllSounds()
         abandonAudioFocus()
         context.applicationContext.unregisterComponentCallbacks(this)
@@ -1032,6 +1332,11 @@ class SimonSoundManager(private val context: Context) : ComponentCallbacks2 {
         Log.d(TAG, "Releasing ${packsToRelease.size} unused sound packs: ${packsToRelease.joinToString { it.name }}")
 
         for (soundPack in packsToRelease) {
+            if (soundPack == SoundPack.CUSTOM) {
+                unloadCustomSoundPack()
+                Log.d(TAG, "Released sound pack: ${soundPack.name}")
+                continue
+            }
             // Remove from tracking
             loadedSoundPacks.remove(soundPack)
 

@@ -620,7 +620,8 @@ fun SoundPackOption(
     soundPack: SoundPack,
     isSelected: Boolean,
     onSelect: () -> Unit,
-    isAvailable: Boolean = soundPack.isAvailable
+    isAvailable: Boolean = soundPack.isAvailable,
+    onEditClick: (() -> Unit)? = null
 ) {
     val backgroundColor = if (isSelected && isAvailable) {
         MaterialTheme.colorScheme.surfaceContainerHighest
@@ -634,39 +635,70 @@ fun SoundPackOption(
         modifier = Modifier
             .fillMaxWidth()
             .background(backgroundColor)
-            .clickable(enabled = isAvailable) { onSelect() }
+            .then(
+                if (onEditClick == null) {
+                    Modifier.clickable(enabled = isAvailable) { onSelect() }
+                } else {
+                    Modifier
+                }
+            )
             .padding(vertical = 12.dp, horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // onClick = null so the RadioButton itself doesn't ripple — the Row
-        // clickable handles selection (and ripples once over the full row),
-        // avoiding the previous double-ripple on every pack-row tap (#59).
-        RadioButton(
-            selected = isSelected && isAvailable,
-            onClick = null,
-            enabled = isAvailable,
-            colors = RadioButtonDefaults.colors(
-                selectedColor = MaterialTheme.colorScheme.primary,
-                unselectedColor = onSurfaceVariant,
-                disabledSelectedColor = onSurfaceVariant.copy(alpha = 0.45f),
-                disabledUnselectedColor = onSurfaceVariant.copy(alpha = 0.45f)
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .then(
+                    if (onEditClick != null) {
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clickable(enabled = isAvailable) { onSelect() }
+                    } else {
+                        Modifier
+                    }
+                ),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // onClick = null so the RadioButton itself doesn't ripple — the Row
+            // clickable handles selection (and ripples once over the full row),
+            // avoiding the previous double-ripple on every pack-row tap (#59).
+            RadioButton(
+                selected = isSelected && isAvailable,
+                onClick = null,
+                enabled = isAvailable,
+                colors = RadioButtonDefaults.colors(
+                    selectedColor = MaterialTheme.colorScheme.primary,
+                    unselectedColor = onSurfaceVariant,
+                    disabledSelectedColor = onSurfaceVariant.copy(alpha = 0.45f),
+                    disabledUnselectedColor = onSurfaceVariant.copy(alpha = 0.45f)
+                )
             )
-        )
 
-        Spacer(modifier = Modifier.width(16.dp))
+            Spacer(modifier = Modifier.width(16.dp))
 
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = stringResource(soundPack.displayNameRes),
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
-                style = MaterialTheme.typography.bodyLarge
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(soundPack.displayNameRes),
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
+                    style = MaterialTheme.typography.bodyLarge
+                )
 
-            Text(
-                text = stringResource(soundPack.descriptionRes),
-                color = onSurfaceVariant.copy(alpha = contentAlpha),
-                style = MaterialTheme.typography.bodyMedium
-            )
+                Text(
+                    text = stringResource(soundPack.descriptionRes),
+                    color = onSurfaceVariant.copy(alpha = contentAlpha),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        }
+
+        if (onEditClick != null && isAvailable) {
+            Spacer(modifier = Modifier.width(8.dp))
+            OutlinedButton(
+                onClick = onEditClick,
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            ) {
+                Text(text = stringResource(R.string.custom_sounds_edit))
+            }
         }
 
         if (!isAvailable) {

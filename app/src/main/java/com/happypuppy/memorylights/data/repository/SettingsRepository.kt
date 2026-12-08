@@ -55,7 +55,9 @@ data class AppSettings(
      * domain-facing enum. Unknown IDs in this set are silently ignored at read
      * time (forward-compat for removed achievements).
      */
-    val unlockedAchievements: Set<String> = emptySet()
+    val unlockedAchievements: Set<String> = emptySet(),
+    val customFallbackSoundPack: SoundPack = SoundPack.STANDARD,
+    val customOneSoundMelodyEnabled: Boolean = false
 )
 
 /**
@@ -86,6 +88,8 @@ interface SettingsRepository {
     fun setDailyCompletion(epochDay: Long, bestLevel: Int)
     fun setThemeMode(mode: ThemeMode)
     fun setUnlockedAchievements(ids: Set<String>)
+    fun setCustomFallbackSoundPack(pack: SoundPack)
+    fun setCustomOneSoundMelodyEnabled(enabled: Boolean)
 
     /**
      * Cancels any background scope the repository owns. Implementations that
@@ -150,6 +154,8 @@ class DataStoreSettingsRepository internal constructor(
         private val KEY_DAILY_BEST_LEVEL = intPreferencesKey("daily_best_level")
         private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         private val KEY_UNLOCKED_ACHIEVEMENTS = stringSetPreferencesKey("unlocked_achievements")
+        private val KEY_CUSTOM_FALLBACK_SOUND_PACK = stringPreferencesKey("custom_fallback_sound_pack")
+        private val KEY_CUSTOM_ONE_SOUND_MELODY_ENABLED = booleanPreferencesKey("custom_one_sound_melody_enabled")
 
         fun fromContext(context: Context): DataStoreSettingsRepository =
             DataStoreSettingsRepository(
@@ -180,7 +186,9 @@ class DataStoreSettingsRepository internal constructor(
             dailyCompletedEpochDay = prefs[KEY_DAILY_COMPLETED_EPOCH_DAY] ?: 0L,
             dailyBestLevel = prefs[KEY_DAILY_BEST_LEVEL] ?: 0,
             themeMode = readThemeMode(prefs),
-            unlockedAchievements = prefs[KEY_UNLOCKED_ACHIEVEMENTS] ?: emptySet()
+            unlockedAchievements = prefs[KEY_UNLOCKED_ACHIEVEMENTS] ?: emptySet(),
+            customFallbackSoundPack = readCustomFallbackSoundPack(prefs),
+            customOneSoundMelodyEnabled = prefs[KEY_CUSTOM_ONE_SOUND_MELODY_ENABLED] ?: false
         )
     }
 
@@ -223,6 +231,22 @@ class DataStoreSettingsRepository internal constructor(
         }
     }
 
+    private fun readCustomFallbackSoundPack(prefs: Preferences): SoundPack {
+        val name = prefs[KEY_CUSTOM_FALLBACK_SOUND_PACK] ?: return SoundPack.STANDARD
+        return try {
+            val pack = SoundPack.valueOf(name)
+            if (pack.isBuiltIn && isSoundPackAvailable(pack)) {
+                pack
+            } else {
+                Log.w(TAG, "Custom fallback pack $name is not a valid built-in pack, defaulting to STANDARD")
+                SoundPack.STANDARD
+            }
+        } catch (_: IllegalArgumentException) {
+            Log.w(TAG, "Invalid custom fallback pack name: $name, defaulting to STANDARD")
+            SoundPack.STANDARD
+        }
+    }
+
     override fun setSoundPack(pack: SoundPack) = write { it[KEY_SOUND_PACK] = pack.name }
     override fun setHighScore4Button(score: Int) = write { it[KEY_HIGH_SCORE_4_BUTTON] = score }
     override fun setHighScore6Button(score: Int) = write { it[KEY_HIGH_SCORE_6_BUTTON] = score }
@@ -249,6 +273,15 @@ class DataStoreSettingsRepository internal constructor(
         // repo independent of the caller's collection lifetime.
         it[KEY_UNLOCKED_ACHIEVEMENTS] = ids.toSet()
     }
+    override fun setCustomFallbackSoundPack(pack: SoundPack) {
+        if (!pack.isBuiltIn) {
+            Log.w(TAG, "Ignoring non-built-in fallback sound pack: ${pack.name}")
+            return
+        }
+        write { it[KEY_CUSTOM_FALLBACK_SOUND_PACK] = pack.name }
+    }
+    override fun setCustomOneSoundMelodyEnabled(enabled: Boolean) =
+        write { it[KEY_CUSTOM_ONE_SOUND_MELODY_ENABLED] = enabled }
 
     private fun write(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
         scope.launch {
